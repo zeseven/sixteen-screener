@@ -62,12 +62,20 @@ class InMemoryCompanyCache : CompanyCache {
         entry
     }
 
+    override suspend fun quoteHistory(source: SourceId, symbol: Symbol): List<QuoteHistoryEntry> = mutex.withLock {
+        history.values.filter { it.source == source && it.symbol == symbol }
+    }
+
     private fun failIfRequested() {
         if (failWrites) throw IllegalStateException("Cache write failed")
     }
 
     fun seedQuote(key: CacheKey<QuoteRecord>, entry: CacheEntry<QuoteRecord>) {
         entries[key] = entry
+    }
+
+    fun seedHistory(entry: QuoteHistoryEntry) {
+        history[Triple(entry.source, entry.symbol, entry.marketDate)] = entry
     }
 
     fun history(source: SourceId, symbol: Symbol): List<QuoteHistoryEntry> =

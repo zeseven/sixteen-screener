@@ -2,7 +2,6 @@ package com.sixteenscreener.adapter.outbound.firestore
 
 import com.google.cloud.firestore.FieldValue
 import com.google.cloud.firestore.Firestore
-import com.sixteenscreener.contract.CompanyCacheUnderTest
 import com.sixteenscreener.contract.companyCacheContract
 import com.sixteenscreener.contract.indicatorDefaultsRepositoryContract
 import com.sixteenscreener.contract.logoMissRepositoryContract
@@ -22,7 +21,6 @@ import com.sixteenscreener.domain.model.IndicatorSetting
 import com.sixteenscreener.domain.model.LimitInterval
 import com.sixteenscreener.domain.model.ProfileName
 import com.sixteenscreener.domain.model.Quote
-import com.sixteenscreener.domain.model.QuoteHistoryEntry
 import com.sixteenscreener.domain.model.RatioCode
 import com.sixteenscreener.domain.model.RequestLimit
 import com.sixteenscreener.domain.model.SourceCallOutcome
@@ -36,7 +34,6 @@ import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import java.time.Duration
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 
 private suspend fun Firestore.document(collection: String, id: String): Map<String, Any?> =
@@ -251,29 +248,7 @@ class FirestoreCompanyCacheEmulatorTest : FunSpec({
     afterSpec { emulator.close() }
 
     include(
-        companyCacheContract {
-            val firestore = emulator.reset()
-            object : CompanyCacheUnderTest {
-                override val cache = FirestoreCompanyCache(firestore)
-
-                override suspend fun history(source: SourceId, symbol: Symbol): List<QuoteHistoryEntry> =
-                    firestore.collection(FirestoreCollections.QUOTE_HISTORY)
-                        .whereEqualTo("source", source.value)
-                        .whereEqualTo("symbol", symbol.value)
-                        .get().await()
-                        .documents
-                        .map { document ->
-                            QuoteHistoryEntry(
-                                source = SourceId.of(document.requiredString("source")),
-                                symbol = Symbol.of(document.requiredString("symbol")),
-                                marketDate = LocalDate.parse(document.requiredString("marketDate")),
-                                quote = Quote(checkNotNull(document.getDouble("price")), document.requiredString("currency")),
-                                fetchedAt = document.requiredInstant("fetchedAt"),
-                            )
-                        }
-                        .sortedBy { it.marketDate }
-            }
-        },
+        companyCacheContract { FirestoreCompanyCache(emulator.reset()) },
     )
 
     val finnhub = SourceId.of("finnhub")

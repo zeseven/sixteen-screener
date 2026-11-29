@@ -4,6 +4,7 @@ import com.sixteenscreener.domain.model.CacheEntries
 import com.sixteenscreener.domain.model.CacheEntry
 import com.sixteenscreener.domain.model.CacheKey
 import com.sixteenscreener.domain.model.Quote
+import com.sixteenscreener.domain.model.QuoteHistoryEntry
 import com.sixteenscreener.domain.model.QuoteRecord
 import com.sixteenscreener.domain.model.SourceId
 import com.sixteenscreener.domain.model.Symbol
@@ -46,4 +47,10 @@ interface CompanyCache {
         fetchedAt: Instant,
         exchangeZone: ZoneId,
     ): CacheEntry<QuoteRecord>
+
+    /**
+     * Per-day quote history of [symbol] from [source] (ADR-093), in no particular order; entries not yet removed by TTL
+     * are included whatever their age. Read with equality filters on source and symbol only, without a composite index.
+     */
+    suspend fun quoteHistory(source: SourceId, symbol: Symbol): List<QuoteHistoryEntry>
 }

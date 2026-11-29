@@ -9,6 +9,7 @@ import com.sixteenscreener.domain.model.CacheKey
 import com.sixteenscreener.domain.model.DataType
 import com.sixteenscreener.domain.model.PreviousPrice
 import com.sixteenscreener.domain.model.Quote
+import com.sixteenscreener.domain.model.QuoteHistoryEntry
 import com.sixteenscreener.domain.model.QuoteRecord
 import com.sixteenscreener.domain.model.SourceId
 import com.sixteenscreener.domain.model.Symbol
@@ -77,6 +78,14 @@ class FirestoreCompanyCache(private val firestore: Firestore) : CompanyCache {
         }
     }
 
+    override suspend fun quoteHistory(source: SourceId, symbol: Symbol): List<QuoteHistoryEntry> =
+        quoteHistory
+            .whereEqualTo(SOURCE, source.value)
+            .whereEqualTo(SYMBOL, symbol.value)
+            .get().await()
+            .documents
+            .mapNotNull { it.toHistoryEntryOrNull() }
+
     private fun reference(key: CacheKey<*>): DocumentReference = sourceData.document(documentId(key))
 
     private fun QuoteRecord.toDocument(fetchedAt: Instant): FirestoreMap = mapOf(
@@ -100,6 +109,20 @@ class FirestoreCompanyCache(private val firestore: Firestore) : CompanyCache {
             null
         }
     }
+
+    private fun DocumentSnapshot.toHistoryEntryOrNull(): QuoteHistoryEntry? =
+        try {
+            QuoteHistoryEntry(
+                source = SourceId.of(requiredString(SOURCE)),
+                symbol = Symbol.of(requiredString(SYMBOL)),
+                marketDate = LocalDate.parse(requiredString(MARKET_DATE)),
+                quote = Quote(checkNotNull(getDouble(PRICE)) { "Document ${reference.path} has no number '$PRICE'" }, requiredString(CURRENCY)),
+                fetchedAt = requiredInstant(FETCHED_AT),
+            )
+        } catch (e: RuntimeException) {
+            logger.warn("Ignoring unreadable quote history document {}", reference.path, e)
+            null
+        }
 
     private fun DocumentSnapshot.toQuoteRecord(payload: FirestoreMap): QuoteRecord {
         val previousPrice = getDouble(PREVIOUS_PRICE)
