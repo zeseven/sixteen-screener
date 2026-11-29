@@ -126,8 +126,9 @@ data class PriceAndRatios(
  *
  * @property identity symbol, exchange, name, market and security type resolved by the backend
  * @property profile profile data from the source with its status
- * @property homeExchange true when the company is a stock and its exchange is a main venue in the country of the
- * company profile; false without a profile country or on an exchange missing from the static exchange table
+ * @property homeExchange true when the company is a stock and its exchange is a main venue in the company's country: the
+ * first country of the requested source's profile, the default source's profile and the cached profiles of the
+ * secondary sources (ADR-092); false without a known country or on an exchange missing from the static exchange table
  * @property tags profile tags of the company stored with the watchlist entry; empty outside the watchlist (ADR-061)
  * @property fieldSources for aggregated data, the secondary source of each profile field taken from a secondary source
  * (ADR-091); [profile] then carries the status of the primary source with the aggregated profile. Empty for data of one

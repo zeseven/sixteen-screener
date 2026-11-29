@@ -166,17 +166,19 @@ class CompanyDataService(
     ): CompanyProfileData {
         if (source == SourceCatalog.AGGREGATED) return aggregatedCompanyProfile(profileId, symbol, trigger)
         val target = target(profileId, symbol, source)
-        val key = CacheKey(target.source, symbol, DataType.COMPANY_PROFILE)
-        val cached = if (supports(key)) cache.get(key) else null
-        return companyProfileData(target, loadCompanyProfile(target, key, cached, trigger))
+        val key = profileKey(target.source, symbol)
+        val countryKeys = countrySources(symbol).filter { it != target.source }.map { profileKey(it, symbol) }
+        val cached = readSupported(listOf(key) + countryKeys)
+        val profile = loadCompanyProfile(target, key, cached[key], trigger)
+        return companyProfileData(target, profile, countryKeys.map { cached[it]?.data })
     }
 
     private suspend fun aggregatedCompanyProfile(profileId: ProfileId, symbol: Symbol, trigger: RequestTrigger): CompanyProfileData {
         val target = target(profileId, symbol, requested = null)
         val sources = aggregationSources(symbol, target.source, setOf(Capability.COMPANY_PROFILE), trigger)
-        val keyOf = { source: SourceId -> CacheKey(source, symbol, DataType.COMPANY_PROFILE) }
+        val keyOf = { source: SourceId -> profileKey(source, symbol) }
         val primaryKey = keyOf(target.source)
-        val cached = cache.getAll((listOf(primaryKey) + sources.secondaries.map(keyOf)).filter(::supports))
+        val cached = readSupported(listOf(primaryKey) + sources.secondaries.map(keyOf))
         val primary = loadCompanyProfile(target, primaryKey, cached[primaryKey], trigger)
         val refreshed = sources.refreshed?.let(keyOf)?.let { loadCompanyProfile(target, it, cached[it], RequestTrigger.MANUAL) }
         val secondaries = sources.secondaries.mapNotNull { secondary ->
@@ -184,7 +186,7 @@ class CompanyDataService(
             profile?.let { secondary to it }
         }
         val aggregated = DataAggregator.companyProfile(primary.data, secondaries)
-        return companyProfileData(target, primary).copy(
+        return companyProfileData(target, primary, secondaries.map { it.second }).copy(
             profile = primary.copy(data = aggregated.profile),
             fieldSources = aggregated.fieldSources,
         )
@@ -203,7 +205,28 @@ class CompanyDataService(
         return profile
     }
 
-    private fun companyProfileData(target: Target, profile: SourceData<CompanyProfile>): CompanyProfileData {
+    private fun profileKey(source: SourceId, symbol: Symbol) = CacheKey(source, symbol, DataType.COMPANY_PROFILE)
+
+    /** Sources whose profile tells the company's country after the requested one (ADR-092), in that order. */
+    private fun countrySources(symbol: Symbol): List<SourceId> {
+        val role = SourceRole.of(symbol)
+        return (listOf(catalog.defaultSourceOf(role)) + catalog.secondarySources(role, setOf(Capability.COMPANY_PROFILE))).distinct()
+    }
+
+    private suspend fun readSupported(keys: List<CacheKey<*>>): CacheEntries {
+        val supported = keys.filter(::supports).distinct()
+        return if (supported.isEmpty()) CacheEntries(emptyMap()) else cache.getAll(supported)
+    }
+
+    /**
+     * Profile response of [profile] (the requested source's); the home exchange is decided from the first country of
+     * [profile] and [otherProfiles] (the other sources' profiles in ADR-092 order).
+     */
+    private fun companyProfileData(
+        target: Target,
+        profile: SourceData<CompanyProfile>,
+        otherProfiles: List<CompanyProfile?>,
+    ): CompanyProfileData {
         val symbol = target.listing.symbol
         val identity = identities.identify(
             symbol = symbol,
@@ -212,7 +235,8 @@ class CompanyDataService(
             fallbackType = profile.data?.securityType,
         )
         val exchange = identities.exchangeOf(symbol, target.lookup.listing)
-        val homeExchange = identity.stock && exchange?.isHomeOf(profile.data?.country) == true
+        val country = (listOf(profile.data) + otherProfiles).firstNotNullOfOrNull { it?.country?.takeIf(String::isNotBlank) }
+        val homeExchange = identity.stock && exchange?.isHomeOf(country) == true
         return CompanyProfileData(
             identity = profile.data?.name?.let { identity.copy(name = it) } ?: identity,
             profile = profile,

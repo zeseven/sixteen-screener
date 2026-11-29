@@ -223,7 +223,7 @@ class CompanyDataServiceAggregatedTest : FunSpec({
             f.cache.getAllCalls shouldBe 1
         }
 
-        test("the default source without a profile: secondary fields with the default source's status") {
+        test("the default source without a profile: secondary fields with the default source's status, home exchange from them") {
             val f = internationalFixture()
             f.cached(profileKey("AD.AS", YAHOO), sampleProfile(name = "Ahold").copy(country = "NL"), age = Duration.ofDays(5))
 
@@ -235,7 +235,7 @@ class CompanyDataServiceAggregatedTest : FunSpec({
             result.profile.data?.name.shouldBeNull()
             result.profile.data?.country shouldBe "NL"
             result.identity.name shouldBe "AD"
-            result.homeExchange shouldBe false
+            result.homeExchange shouldBe true
             result.fieldSources.keys shouldBe CompanyProfileField.entries.filter { it.hasValue(sampleProfile()) }.toSet()
         }
 
