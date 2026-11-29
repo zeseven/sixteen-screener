@@ -17,6 +17,7 @@ import com.sixteenscreener.app.domain.model.CompanyProfileData
 import com.sixteenscreener.app.domain.model.CompanySources
 import com.sixteenscreener.app.domain.model.Dividends
 import com.sixteenscreener.app.domain.model.PriceAndRatios
+import com.sixteenscreener.app.domain.model.ProfileField
 import com.sixteenscreener.app.domain.model.Quote
 import com.sixteenscreener.app.domain.model.RequestTrigger
 import com.sixteenscreener.app.domain.model.RowMarketData
@@ -128,7 +129,8 @@ data class DetailUiState(
  * Without the options the tabs fall back to the profile's default source, picked by the backend.
  *
  * The header (identity, security type, home exchange) comes from the company profile of the profile's default source, as before
- * the dropdown: the profile tab's request when its default option is selected, otherwise a request without a source.
+ * the dropdown: the profile tab's request when its default or aggregated option is selected, otherwise a request of the default
+ * option, or without a source when the profile tab has no default option.
  * Tags come with every company profile response, from the watchlist until one arrives, and are saved as a whole list after each
  * change; they are shown and edited only while the company is in the watchlist (ADR-061, ADR-086).
  */
@@ -183,7 +185,25 @@ class DetailViewModel @AssistedInject constructor(
         /** Source of the header's company profile: the default option of the profile tab, or the backend's default without it. */
         fun headerSource(): SourceId? = optionsOf(DetailTab.COMPANY_PROFILE).firstOrNull { it.isDefault }?.id
 
-        fun headerProfile(): CompanyProfile? = companyProfiles[headerSource()]?.value?.profile
+        /**
+         * Sources whose company profile serves the header, the selected one first: [headerSource], and with a default option also
+         * the aggregated option, whose profile carries the default source's identity fields (ADR-091).
+         */
+        fun headerSources(): List<SourceId?> {
+            val headerSource = headerSource() ?: return listOf(null)
+            val aggregated = SourceId.AGGREGATED.takeIf { aggregated -> optionsOf(DetailTab.COMPANY_PROFILE).any { it.id == aggregated } }
+            val selected = selectedSourceOf(DetailTab.COMPANY_PROFILE)
+            return listOfNotNull(headerSource, aggregated).sortedByDescending { it == selected }
+        }
+
+        fun headerProfileData(): CompanyProfileData? =
+            headerSources().firstNotNullOfOrNull { source -> companyProfiles[source]?.value?.takeIf { it.profile != null } }
+
+        fun headerProfile(): CompanyProfile? = headerProfileData()?.profile
+
+        /** Sector of the default source for the watchlist; a sector aggregated from a secondary source is not taken. */
+        fun headerSector(): String? =
+            headerProfileData()?.let { data -> data.profile?.sector?.takeUnless { ProfileField.SECTOR in data.fieldSources } }
 
         fun dataOf(tab: DetailTab): Map<SourceId?, TabData<*>> = when (tab) {
             DetailTab.PRICE_AND_RATIOS -> priceAndRatios
@@ -192,9 +212,13 @@ class DetailViewModel @AssistedInject constructor(
             DetailTab.COMPANY_PROFILE -> companyProfiles
         }
 
-        /** Sources whose results a refresh keeps: the selected one, and the header's for the company profile. */
+        /** Whether the profile tab's own request serves the header, so no extra request of the header's profile is needed. */
+        fun selectedServesHeader(): Boolean =
+            !hasNoSource(DetailTab.COMPANY_PROFILE) && selectedSourceOf(DetailTab.COMPANY_PROFILE) in headerSources()
+
+        /** Sources whose results a refresh keeps: the selected one, and the header's for the company profile unless the selected one serves it. */
         fun refreshedSourcesOf(tab: DetailTab): Set<SourceId?> =
-            if (tab == DetailTab.COMPANY_PROFILE) setOf(selectedSourceOf(tab), headerSource()) else setOf(selectedSourceOf(tab))
+            if (tab == DetailTab.COMPANY_PROFILE && !selectedServesHeader()) setOf(selectedSourceOf(tab), headerSource()) else setOf(selectedSourceOf(tab))
     }
 
     private data class LoadKey(val tab: DetailTab, val source: SourceId?)
@@ -251,7 +275,7 @@ class DetailViewModel @AssistedInject constructor(
     fun onToggleWatchlist() {
         val state = uiState.value
         val company = state.header ?: return
-        val sector = screenState.value.headerProfile()?.sector
+        val sector = screenState.value.headerSector()
         viewModelScope.launch {
             val result = if (state.inWatchlist) watchlistRepository.remove(symbol) else watchlistRepository.add(WatchlistItem.of(company, sector))
             when (result) {
@@ -337,9 +361,8 @@ class DetailViewModel @AssistedInject constructor(
         if (state.sourceOptions is SourceOptions.Loading) return
         val selected = state.selectedSourceOf(tab)
         if (!state.hasNoSource(tab)) load(tab, selected, trigger)
-        val headerSource = state.headerSource()
-        if (tab == DetailTab.COMPANY_PROFILE && (state.hasNoSource(tab) || headerSource != selected)) {
-            loadCompanyProfile(headerSource, trigger)
+        if (tab == DetailTab.COMPANY_PROFILE && !state.selectedServesHeader()) {
+            loadCompanyProfile(state.headerSource(), trigger)
         }
     }
 

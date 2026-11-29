@@ -13,7 +13,10 @@ import com.sixteenscreener.app.domain.model.CompanySources
 import com.sixteenscreener.app.domain.model.DataStatus
 import com.sixteenscreener.app.domain.model.Dividends
 import com.sixteenscreener.app.domain.model.PriceAndRatios
+import com.sixteenscreener.app.domain.model.ProfileField
 import com.sixteenscreener.app.domain.model.ProfileId
+import com.sixteenscreener.app.domain.model.Ratio
+import com.sixteenscreener.app.domain.model.RatioUnit
 import com.sixteenscreener.app.domain.model.RequestTrigger
 import com.sixteenscreener.app.domain.model.SourceId
 import com.sixteenscreener.app.domain.model.SourceOption
@@ -56,12 +59,17 @@ class DetailViewModelTest {
     private val secEdgar = SourceOption(SourceId.SEC_EDGAR, "SEC EDGAR", isDefault = false, automaticRequests = true)
     private val yahoo = SourceOption(yahooId, "Yahoo Finance", isDefault = false, automaticRequests = false)
     private val eodhd = SourceOption(SourceId.EODHD, "EODHD", isDefault = true, automaticRequests = false)
+    private val aggregated = SourceOption(SourceId.AGGREGATED, "Aggregated", isDefault = false, automaticRequests = true)
 
     private val usSources = CompanySources(
         priceRatios = listOf(finnhub, yahoo),
         dividends = listOf(yahoo),
         balanceSheet = listOf(finnhub, secEdgar, yahoo),
         profile = listOf(finnhub, yahoo),
+    )
+    private val aggregatedSources = usSources.copy(
+        priceRatios = listOf(aggregated, finnhub, yahoo),
+        profile = listOf(aggregated, finnhub, yahoo),
     )
     private val internationalSources = CompanySources(
         priceRatios = listOf(eodhd, yahoo),
@@ -73,6 +81,10 @@ class DetailViewModelTest {
     private val finnhubSheet = CompanyData.balanceSheet(period(2026, item("Assets", 1.0)), source = SourceId.FINNHUB)
     private val secEdgarSheet = CompanyData.balanceSheet(period(2026, item("Assets", 2.0)), source = SourceId.SEC_EDGAR)
     private val yahooProfile = CompanyData.companyProfileData(CompanyData.companyProfile(type = "Fund", stock = false, homeExchange = true))
+    private val aggregatedProfile = CompanyData.companyProfileData(
+        CompanyData.companyProfile(type = "ADR", stock = false, homeExchange = true, sector = "Technology"),
+        fieldSources = mapOf(ProfileField.INDUSTRY to yahooId),
+    )
     private val notRequestedDividends = CompanyData.dividends(dividendYield = null, status = DataStatus.NOT_REQUESTED)
 
     private lateinit var watchlistRepository: DefaultWatchlistRepository
@@ -459,6 +471,116 @@ class DetailViewModelTest {
     }
 
     @Test
+    fun `aggregated option is selected on open and its profile serves the header without a request of the default source`() = runTest {
+        apiClient.getCompanySources = { _, _ -> ApiResult.Success(aggregatedSources) }
+        apiClient.getCompanyProfile = { _, _, source, _ ->
+            ApiResult.Success(if (source == SourceId.AGGREGATED) aggregatedProfile else CompanyData.companyProfileData())
+        }
+        val viewModel = viewModel(DetailRoute(Symbol("AAPL")))
+
+        assertEquals(
+            listOf("getPriceAndRatios(p1, AAPL, aggregated, AUTO)", "getCompanyProfile(p1, AAPL, aggregated, AUTO)"),
+            companyDataCalls(),
+        )
+        with(viewModel.state) {
+            assertEquals(SourceId.AGGREGATED, priceAndRatios.selectedSource)
+            assertEquals(SourceId.AGGREGATED, companyProfile.selectedSource)
+            assertEquals(aggregatedProfile, companyProfile.data.value)
+            assertEquals("ADR", header?.type)
+            assertFalse(header?.stock == true)
+            assertTrue(homeExchange)
+            assertEquals("Aggregated", sourceName(SourceId.AGGREGATED))
+        }
+    }
+
+    @Test
+    fun `refresh with the aggregated option selected sends it with the manual trigger and requests no default source profile`() = runTest {
+        apiClient.getCompanySources = { _, _ -> ApiResult.Success(aggregatedSources) }
+        apiClient.getCompanyProfile = { _, _, _, _ -> ApiResult.Success(aggregatedProfile) }
+        val viewModel = viewModel()
+        apiClient.calls.clear()
+
+        viewModel.refresh()
+
+        assertEquals(listOf("getCompanyProfile(p1, AAPL, aggregated, MANUAL)"), callsOf("getCompanyProfile"))
+        assertEquals(listOf("getPriceAndRatios(p1, AAPL, aggregated, MANUAL)"), callsOf("getPriceAndRatios"))
+        assertEquals("ADR", viewModel.state.header?.type)
+    }
+
+    @Test
+    fun `header keeps the aggregated profile when another profile source is selected`() = runTest {
+        apiClient.getCompanySources = { _, _ -> ApiResult.Success(aggregatedSources) }
+        apiClient.getCompanyProfile = { _, _, source, _ -> ApiResult.Success(if (source == yahooId) yahooProfile else aggregatedProfile) }
+        val viewModel = viewModel(DetailRoute(Symbol("AAPL")))
+
+        viewModel.onSourceSelected(DetailTab.COMPANY_PROFILE, yahooId)
+
+        assertEquals(yahooProfile, viewModel.state.companyProfile.data.value)
+        assertEquals("ADR", viewModel.state.header?.type)
+        assertEquals(
+            listOf("getCompanyProfile(p1, AAPL, aggregated, AUTO)", "getCompanyProfile(p1, AAPL, yahoo, AUTO)"),
+            callsOf("getCompanyProfile"),
+        )
+    }
+
+    @Test
+    fun `refresh with another profile source selected after the aggregated one refreshes the default source profile for the header`() = runTest {
+        apiClient.getCompanySources = { _, _ -> ApiResult.Success(aggregatedSources) }
+        apiClient.getCompanyProfile = { _, _, source, _ ->
+            ApiResult.Success(
+                when (source) {
+                    yahooId -> yahooProfile
+                    SourceId.AGGREGATED -> aggregatedProfile
+                    else -> CompanyData.companyProfileData()
+                },
+            )
+        }
+        val viewModel = viewModel()
+        viewModel.onSourceSelected(DetailTab.COMPANY_PROFILE, yahooId)
+        apiClient.calls.clear()
+
+        viewModel.refresh()
+
+        assertEquals(
+            setOf("getCompanyProfile(p1, AAPL, yahoo, MANUAL)", "getCompanyProfile(p1, AAPL, finnhub, MANUAL)"),
+            callsOf("getCompanyProfile").toSet(),
+        )
+        assertEquals("Common Stock", viewModel.state.header?.type)
+    }
+
+    @Test
+    fun `international company with the aggregated option but no default profile option requests the header without a source`() = runTest {
+        apiClient.getCompanySources = { _, _ ->
+            ApiResult.Success(internationalSources.copy(priceRatios = listOf(aggregated, eodhd, yahoo), profile = listOf(aggregated, yahoo)))
+        }
+        val viewModel = viewModel(DetailRoute(sap.symbol, sap))
+
+        assertEquals(
+            listOf(
+                "getPriceAndRatios(p1, SAP.DE, aggregated, AUTO)",
+                "getCompanyProfile(p1, SAP.DE, aggregated, AUTO)",
+                "getCompanyProfile(p1, SAP.DE, null, AUTO)",
+            ),
+            companyDataCalls(),
+        )
+        assertEquals(SourceId.AGGREGATED, viewModel.state.companyProfile.selectedSource)
+    }
+
+    @Test
+    fun `aggregated data is kept as loaded data whatever the status of the default source`() = runTest {
+        apiClient.getCompanySources = { _, _ -> ApiResult.Success(aggregatedSources) }
+        val ratios = listOf(Ratio("PE", "P/E", RatioUnit.RATIO, 41.2, source = yahooId))
+        val statuses = listOf(DataStatus.NOT_SUPPORTED, DataStatus.NOT_REQUESTED, DataStatus.LIMIT_REACHED, DataStatus.SOURCE_ERROR)
+        statuses.forEach { status ->
+            val data = CompanyData.priceAndRatios(ratios = ratios, status = status)
+            apiClient.getPriceAndRatios = { _, _, _, _ -> ApiResult.Success(data) }
+            val viewModel = viewModel()
+
+            assertEquals(data, viewModel.state.priceAndRatios.data.value)
+        }
+    }
+
+    @Test
     fun `profile tab without a source keeps the header and the tags from the default source profile`() = runTest {
         val king = Tag("chess-king", "Dividend king")
         apiClient.getCompanySources = { _, _ -> ApiResult.Success(usSources.copy(profile = emptyList())) }
@@ -740,6 +862,36 @@ class DetailViewModelTest {
         assertEquals(listOf(sector), watchlistRepository.watchlist.value?.map { it.sector })
         response.complete(ApiResult.Success(Companies.item("AAPL", sector = "Stored")))
         assertEquals(listOf("Stored"), watchlistRepository.watchlist.value?.map { it.sector })
+    }
+
+    @Test
+    fun `added company takes the sector of the aggregated profile only when it comes from the default source`() = runTest {
+        apiClient.getCompanySources = { _, _ -> ApiResult.Success(aggregatedSources) }
+        apiClient.getWatchlist = { ApiResult.Success(emptyList()) }
+        apiClient.addToWatchlist = { _, _, _ -> CompletableDeferred<ApiResult<WatchlistItem>>().await() }
+        apiClient.getCompanyProfile = { _, _, _, _ ->
+            ApiResult.Success(aggregatedProfile.copy(fieldSources = mapOf(ProfileField.SECTOR to yahooId)))
+        }
+        val viewModel = viewModel(DetailRoute(Symbol("AAPL")))
+        watchlistRepository.refresh()
+
+        viewModel.onToggleWatchlist()
+
+        assertEquals(listOf(null), watchlistRepository.watchlist.value?.map { it.sector })
+    }
+
+    @Test
+    fun `added company takes the default source sector of the aggregated profile`() = runTest {
+        apiClient.getCompanySources = { _, _ -> ApiResult.Success(aggregatedSources) }
+        apiClient.getWatchlist = { ApiResult.Success(emptyList()) }
+        apiClient.addToWatchlist = { _, _, _ -> CompletableDeferred<ApiResult<WatchlistItem>>().await() }
+        apiClient.getCompanyProfile = { _, _, _, _ -> ApiResult.Success(aggregatedProfile) }
+        val viewModel = viewModel(DetailRoute(Symbol("AAPL")))
+        watchlistRepository.refresh()
+
+        viewModel.onToggleWatchlist()
+
+        assertEquals(listOf("Technology"), watchlistRepository.watchlist.value?.map { it.sector })
     }
 
     @Test
