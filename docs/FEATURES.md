@@ -191,8 +191,8 @@ Implemented together with the source dropdown of the detailed screen (see Detail
 - [x] 'aggregated' tab: fields of the default source shown as today; fields of a secondary source shown with both name and value in a pale color (distinct from the lavender of non-stock names), except values colored by their indicator level, which keep the indicator color
 - [x] 'aggregated' tab: tapping a field of a secondary source (its name or value) shows the source name (e.g. 'Yahoo Finance') in a tooltip
 - [x] Detailed screen header name and security type keep coming from the default source's profile (not aggregated)
-- [ ] Watchlist sector: a profile fetched from any secondary source of the role (manual refresh, also through 'aggregated') sets the sector when the entry has none; a default source profile without a sector keeps the stored sector
-- [ ] Home exchange mark from the country of the requested source, otherwise the default source, otherwise the cached profiles of the secondary sources in the aggregation order, in every profile response
+- [x] Watchlist sector: a profile fetched from any secondary source of the role (manual refresh, also through 'aggregated') sets the sector when the entry has none; a default source profile without a sector keeps the stored sector
+- [x] Home exchange mark from the country of the requested source, otherwise the default source, otherwise the cached profiles of the secondary sources in the aggregation order, in every profile response
 
 ### User tags
 - [x] A user tag is an icon and a text, both required: the icon is chosen from a predefined set of 32 icons, the text is a free text of 1 to 100 characters (trimmed)
