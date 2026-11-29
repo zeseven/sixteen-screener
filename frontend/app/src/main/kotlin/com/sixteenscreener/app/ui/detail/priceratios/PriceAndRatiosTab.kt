@@ -1,5 +1,6 @@
 package com.sixteenscreener.app.ui.detail.priceratios
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,6 +49,7 @@ import java.time.Instant
 
 object PriceAndRatiosTags {
     const val PRICE = "price_and_ratios_price"
+    const val PRICE_LINE = "price_and_ratios_price_line"
     const val CACHE_INDICATOR = "price_and_ratios_cache_indicator"
     const val RATIO = "price_and_ratios_ratio"
     const val RATIO_NAME = "price_and_ratios_ratio_name"
@@ -59,10 +61,16 @@ object PriceAndRatiosTags {
  * "Price and ratio" tab: price with currency, trend color and cache indicator, then the ratio list. A ratio with an indicator is
  * drawn in the color of the indicator's level, the others in the default text color. In aggregated data, the price and the ratios
  * taken from a secondary source have their name and value in a pale color, except a value colored by its indicator, and show the
- * source name, looked up in the tab's dropdown [options], on tap (ADR-091).
+ * source name, looked up in the tab's dropdown [options], on tap (ADR-091); a tap on a shown price itself calls [onPriceClick] to open
+ * the price history (ADR-093).
  */
 @Composable
-fun PriceAndRatiosTab(data: PriceAndRatios, modifier: Modifier = Modifier, options: List<SourceOption> = emptyList()) {
+fun PriceAndRatiosTab(
+    data: PriceAndRatios,
+    modifier: Modifier = Modifier,
+    options: List<SourceOption> = emptyList(),
+    onPriceClick: (() -> Unit)? = null,
+) {
     val indicatorLevels = remember(data.indicators) { data.indicators.associate { it.ratioCode to it.level } }
     val quoteSourceName = data.quote?.let { SecondarySources.ofQuote(it, data.meta) }?.let { SecondarySources.nameOf(it, options) }
     Column(modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
@@ -70,7 +78,7 @@ fun PriceAndRatiosTab(data: PriceAndRatios, modifier: Modifier = Modifier, optio
             Column(modifier = sourceModifier.fillMaxWidth()) {
                 val secondaryColor = quoteSourceName?.let { SixteenTheme.sourceDataColors.secondarySource }
                 SectionTitle(stringResource(R.string.detail_price), color = secondaryColor ?: MaterialTheme.colorScheme.primary)
-                PriceLine(data.quote, quoteSourceName, secondaryColor ?: Color.Unspecified)
+                PriceLine(data.quote, quoteSourceName, secondaryColor ?: Color.Unspecified, onPriceClick)
             }
         }
         SectionTitle(stringResource(R.string.detail_ratios))
@@ -98,14 +106,21 @@ private fun SectionTitle(text: String, color: Color = MaterialTheme.colorScheme.
 }
 
 @Composable
-private fun PriceLine(quote: Quote?, sourceName: String?, color: Color) {
+private fun PriceLine(quote: Quote?, sourceName: String?, color: Color, onClick: (() -> Unit)?) {
     val sourceDescription = sourceName?.let { stringResource(R.string.detail_secondary_source_state, it) }
+    val clickModifier = if (quote != null && onClick != null) {
+        Modifier.clickable(onClickLabel = stringResource(R.string.price_history_open), onClick = onClick)
+    } else {
+        Modifier
+    }
     Row(
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
             .padding(horizontal = 16.dp)
-            .then(sourceDescription?.let { Modifier.semantics { stateDescription = it } } ?: Modifier),
+            .then(clickModifier)
+            .then(sourceDescription?.let { Modifier.semantics { stateDescription = it } } ?: Modifier)
+            .testTag(PriceAndRatiosTags.PRICE_LINE),
     ) {
         if (quote == null) {
             val noPrice = stringResource(R.string.company_no_price)

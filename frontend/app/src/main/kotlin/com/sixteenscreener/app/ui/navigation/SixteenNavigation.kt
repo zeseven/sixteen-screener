@@ -39,7 +39,9 @@ private val AppScreens = AppDestinations(
             MainTab.SOURCES -> SourcesScreen(modifier = modifier)
         }
     },
-    detail = { route, navigator -> DetailScreen(route = route, onBack = navigator::goBack) },
+    detail = { route, navigator ->
+        DetailScreen(route = route, onBack = navigator::goBack, onOpenPriceHistory = navigator::openPriceHistory)
+    },
     settings = { navigator ->
         SettingsScreen(
             onBack = navigator::goBack,

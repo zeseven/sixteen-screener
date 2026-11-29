@@ -4,6 +4,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
@@ -68,13 +69,15 @@ class PriceAndRatiosTabTest {
     private fun setContent(indicators: List<Indicator>, darkTheme: Boolean = false) =
         setContent(CompanyData.priceAndRatios(ratios = ratios, indicators = indicators), darkTheme)
 
-    private fun setContent(data: PriceAndRatios, darkTheme: Boolean = false) = composeRule.setContent {
+    private val priceClicks = mutableListOf<Unit>()
+
+    private fun setContent(data: PriceAndRatios, darkTheme: Boolean = false, onPriceClick: (() -> Unit)? = null) = composeRule.setContent {
         SixteenTheme(darkTheme = darkTheme, dynamicColor = false) {
             indicatorColors = SixteenTheme.indicatorColors
             secondaryColor = SixteenTheme.sourceDataColors.secondarySource
             priceColors = SixteenTheme.priceColors
             CompositionLocalProvider(LocalClock provides MutableClock(CompanyData.FETCHED_AT)) {
-                PriceAndRatiosTab(data, options = options)
+                PriceAndRatiosTab(data, options = options, onPriceClick = onPriceClick)
             }
         }
     }
@@ -237,5 +240,40 @@ class PriceAndRatiosTabTest {
         setContent(aggregated(quote = Companies.quote(trend = Trend.DOWN).copy(source = null)))
 
         assertEquals(priceColors.down, nodes(PriceAndRatiosTags.PRICE)[0].textColor())
+    }
+
+    @Test
+    fun `tapping the price opens the price history`() {
+        setContent(CompanyData.priceAndRatios(ratios = ratios), onPriceClick = { priceClicks += Unit })
+
+        composeRule.onNodeWithTag(PriceAndRatiosTags.PRICE, useUnmergedTree = true).performClick()
+
+        assertEquals(1, priceClicks.size)
+        composeRule.onNodeWithTag(PriceAndRatiosTags.PRICE_LINE).assert(
+            SemanticsMatcher("price history click label") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Show price history" },
+        )
+    }
+
+    @Test
+    fun `a missing price is not clickable`() {
+        setContent(CompanyData.priceAndRatios(quote = null, ratios = ratios), onPriceClick = { priceClicks += Unit })
+
+        composeRule.onNodeWithTag(PriceAndRatiosTags.PRICE_LINE).assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
+        composeRule.onNodeWithTag(PriceAndRatiosTags.PRICE, useUnmergedTree = true).performClick()
+
+        assertEquals(0, priceClicks.size)
+    }
+
+    @Test
+    fun `tapping the price of a secondary source opens the price history and its title still shows the source`() {
+        setContent(aggregated(quote = Companies.quote().copy(source = yahooId)), onPriceClick = { priceClicks += Unit })
+
+        composeRule.onNodeWithText("$189.84", useUnmergedTree = true).performClick()
+        assertEquals(1, priceClicks.size)
+        composeRule.onNodeWithTag(SecondarySourceTags.TOOLTIP, useUnmergedTree = true).assertDoesNotExist()
+
+        nodes(PriceAndRatiosTags.SECTION_TITLE)[0].performClick()
+        composeRule.onNodeWithTag(SecondarySourceTags.TOOLTIP, useUnmergedTree = true).assertTextEquals("Taken from Yahoo Finance")
+        assertEquals(1, priceClicks.size)
     }
 }

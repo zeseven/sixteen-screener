@@ -7,6 +7,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertAll
@@ -92,6 +94,7 @@ class DetailContentTest {
                         onSourceSelected = { tab, source -> events += "source $tab ${source.value}" },
                         onToggleWatchlist = { events += "toggle" },
                         onMessageShown = { events += "shown" },
+                        onOpenPriceHistory = { events += "price history" },
                     )
                 }
             }
@@ -131,6 +134,10 @@ class DetailContentTest {
     private fun texts(tag: String, useUnmergedTree: Boolean = true): List<String> =
         composeRule.onAllNodesWithTag(tag, useUnmergedTree).fetchSemanticsNodes()
         .map { node -> node.config[SemanticsProperties.Text].joinToString { it.text } }
+
+    private val opensPriceHistory = SemanticsMatcher("opens the price history") {
+        it.config.getOrNull(SemanticsActions.OnClick)?.label == "Show price history"
+    }
 
     private fun tagged(tag: String): SemanticsNodeInteraction = composeRule.onNodeWithTag(tag, useUnmergedTree = true)
 
@@ -209,6 +216,41 @@ class DetailContentTest {
         setContent(state().copy(headerQuote = null))
 
         tagged(CompanyRowTags.PRICE).assertTextEquals("-")
+    }
+
+    @Test
+    fun `tapping the header price opens the price history`() {
+        setContent(state())
+
+        tagged(CompanyRowTags.PRICE).performClick()
+
+        assertEquals(listOf("price history"), events)
+    }
+
+    @Test
+    fun `tapping the price on the price and ratio tab opens the price history`() {
+        setContent(state())
+
+        tagged(PriceAndRatiosTags.PRICE).performClick()
+
+        assertEquals(listOf("price history"), events)
+    }
+
+    @Test
+    fun `missing prices are not clickable`() {
+        setContent(state(priceAndRatios = TabData(CompanyData.priceAndRatios(quote = null))).copy(headerQuote = null))
+
+        composeRule.onAllNodes(opensPriceHistory).assertCountEquals(0)
+        tagged(CompanyRowTags.PRICE).performClick()
+        tagged(PriceAndRatiosTags.PRICE).performClick()
+        assertEquals(emptyList<String>(), events)
+    }
+
+    @Test
+    fun `header price and tab price both offer the price history`() {
+        setContent(state())
+
+        composeRule.onAllNodes(opensPriceHistory).assertCountEquals(2)
     }
 
     @Test

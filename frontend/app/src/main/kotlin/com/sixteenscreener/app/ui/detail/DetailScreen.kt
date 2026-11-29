@@ -74,6 +74,7 @@ data class TagActions(
 fun DetailScreen(
     route: DetailRoute,
     onBack: () -> Unit,
+    onOpenPriceHistory: (symbol: Symbol, ticker: String) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: DetailViewModel = hiltViewModel<DetailViewModel, DetailViewModel.Factory> { factory -> factory.create(route) },
 ) {
@@ -86,6 +87,7 @@ fun DetailScreen(
         onSourceSelected = viewModel::onSourceSelected,
         onToggleWatchlist = viewModel::onToggleWatchlist,
         onMessageShown = viewModel::onMessageShown,
+        onOpenPriceHistory = { onOpenPriceHistory(uiState.symbol, uiState.header?.ticker ?: uiState.symbol.value) },
         tagActions = TagActions(
             onAddRequested = viewModel::onAddTagRequested,
             onAddDismissed = viewModel::onAddTagDismissed,
@@ -106,6 +108,7 @@ fun DetailContent(
     onToggleWatchlist: () -> Unit,
     onMessageShown: (DetailMessage) -> Unit,
     modifier: Modifier = Modifier,
+    onOpenPriceHistory: () -> Unit = {},
     tagActions: TagActions = TagActions(),
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -122,11 +125,11 @@ fun DetailContent(
         },
     ) { innerPadding ->
         Column(modifier = Modifier.padding(innerPadding)) {
-            Header(uiState, onToggleWatchlist)
+            Header(uiState, onToggleWatchlist, onOpenPriceHistory)
             HorizontalDivider()
             DetailTabs(uiState.selectedTab, onTabSelected)
             when (uiState.selectedTab) {
-                DetailTab.PRICE_AND_RATIOS -> PriceAndRatiosContent(uiState, onSourceSelected)
+                DetailTab.PRICE_AND_RATIOS -> PriceAndRatiosContent(uiState, onSourceSelected, onOpenPriceHistory)
                 DetailTab.DIVIDENDS -> DividendsContent(uiState, onSourceSelected)
                 DetailTab.BALANCE_SHEET -> BalanceSheetContent(uiState, onSourceSelected)
                 DetailTab.COMPANY_PROFILE -> CompanyProfileContent(uiState, onSourceSelected, tagActions)
@@ -136,7 +139,7 @@ fun DetailContent(
 }
 
 @Composable
-private fun Header(uiState: DetailUiState, onToggleWatchlist: () -> Unit) {
+private fun Header(uiState: DetailUiState, onToggleWatchlist: () -> Unit, onOpenPriceHistory: () -> Unit) {
     val header = uiState.header
     if (header == null) {
         Text(
@@ -148,7 +151,11 @@ private fun Header(uiState: DetailUiState, onToggleWatchlist: () -> Unit) {
         return
     }
     Column {
-        CompanyRow(company = header, onClick = null, marketData = { QuotePriceAndCacheIndicator(uiState.headerQuote) }) {
+        CompanyRow(
+            company = header,
+            onClick = null,
+            marketData = { QuotePriceAndCacheIndicator(uiState.headerQuote, onClick = onOpenPriceHistory) },
+        ) {
             if (uiState.inWatchlist) {
                 RemoveFromWatchlistButton(companyName = header.name, onClick = onToggleWatchlist)
             } else {
@@ -199,10 +206,14 @@ private val DetailTab.title: Int
     }
 
 @Composable
-private fun PriceAndRatiosContent(uiState: DetailUiState, onSourceSelected: (DetailTab, SourceId) -> Unit) {
+private fun PriceAndRatiosContent(
+    uiState: DetailUiState,
+    onSourceSelected: (DetailTab, SourceId) -> Unit,
+    onOpenPriceHistory: () -> Unit,
+) {
     val state = uiState.priceAndRatios
     SourceTabContent(DetailTab.PRICE_AND_RATIOS, state, uiState, onSourceSelected, PriceAndRatios::meta) {
-        PriceAndRatiosTab(it, options = state.options)
+        PriceAndRatiosTab(it, options = state.options, onPriceClick = onOpenPriceHistory)
     }
 }
 

@@ -1,5 +1,6 @@
 package com.sixteenscreener.app.ui.component
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -46,10 +47,18 @@ fun RowScope.WatchlistMarketData(data: RowMarketData?) {
     }
 }
 
-/** Price over cache indicator of [quote] in the trend color; `-` without a quote. */
+/**
+ * Price over cache indicator of [quote] in the trend color; `-` without a quote. With [onClick], a shown price opens the price
+ * history; `-` is never clickable.
+ */
 @Composable
-fun QuotePriceAndCacheIndicator(quote: Quote?) {
-    Column(horizontalAlignment = Alignment.End) {
+fun QuotePriceAndCacheIndicator(quote: Quote?, onClick: (() -> Unit)? = null) {
+    val clickModifier = if (quote != null && onClick != null) {
+        Modifier.clickable(onClickLabel = stringResource(R.string.price_history_open), onClick = onClick)
+    } else {
+        Modifier
+    }
+    Column(horizontalAlignment = Alignment.End, modifier = clickModifier) {
         if (quote == null) {
             val noPrice = stringResource(R.string.company_no_price)
             Text(
