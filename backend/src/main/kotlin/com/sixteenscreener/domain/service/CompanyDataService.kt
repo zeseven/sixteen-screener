@@ -310,7 +310,7 @@ class CompanyDataService(
             primaryKeys.values.flatMap { listOf(it.quote, it.ratios) + it.cacheKeys }.distinct() +
                 secondaryKeys.values.flatten().flatMap { it.cacheKeys },
         )
-        val listingOf = { symbol: Symbol -> listingOf(symbol, lookups[symbol] ?: SymbolLookup.Unavailable) }
+        val listingOf = { symbol: Symbol -> marketResolver.listingOf(symbol, lookups[symbol] ?: SymbolLookup.Unavailable) }
         val quotePlans = symbols.map { symbol ->
             primaryKeys.getValue(symbol).quote.let { watchlistQuotePlan(it, listingOf(symbol), cached[it]) }
         }
@@ -338,12 +338,9 @@ class CompanyDataService(
         val profile = profiles.existing(profileId)
         val source = catalog.selectSource(requested, SourceRole.of(symbol))
         val lookup = symbolDirectory.lookup(symbol)
-        val listing = listingOf(symbol, lookup) ?: throw ResourceNotFoundException("Unknown symbol '$symbol'")
+        val listing = marketResolver.listingOf(symbol, lookup) ?: throw ResourceNotFoundException("Unknown symbol '$symbol'")
         return Target(profile, source, lookup, listing)
     }
-
-    private fun listingOf(symbol: Symbol, lookup: SymbolLookup): ListedSymbol? =
-        lookup.listing ?: lookup.takeIf { it is SymbolLookup.NotCovered }?.let { marketResolver.staticListingOf(symbol) }
 
     private fun <T : Any> detailedPlan(
         key: CacheKey<T>,

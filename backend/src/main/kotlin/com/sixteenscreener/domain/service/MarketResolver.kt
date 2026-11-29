@@ -6,6 +6,7 @@ import com.sixteenscreener.domain.model.KnownExchangeCodes
 import com.sixteenscreener.domain.model.ListedSymbol
 import com.sixteenscreener.domain.model.Market
 import com.sixteenscreener.domain.model.Symbol
+import com.sixteenscreener.domain.model.SymbolLookup
 import java.time.ZoneId
 import java.time.ZoneOffset
 
@@ -20,6 +21,9 @@ class MarketResolver {
         exchangeOf(symbol.exchangeCode)?.let { exchange ->
             ListedSymbol(symbol, symbol.ticker, KnownExchangeCodes.micOf(symbol.exchangeCode), exchange.currency, type = null)
         }
+
+    fun listingOf(symbol: Symbol, lookup: SymbolLookup): ListedSymbol? =
+        lookup.listing ?: lookup.takeIf { it is SymbolLookup.NotCovered }?.let { staticListingOf(symbol) }
 
     fun timeZoneOf(exchangeCode: ExchangeCode): ZoneId = exchangeOf(exchangeCode)?.timeZone ?: ZoneOffset.UTC
 
