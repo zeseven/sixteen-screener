@@ -103,4 +103,89 @@ class SourceCatalogTest : FunSpec({
             SourceCatalog(defaults.copy(search = EODHD), capabilities, roles)
         }.message shouldContain "SEARCH"
     }
+
+    context("options of a detailed screen tab") {
+        val yahoo = SourceId.of("yahoo")
+        val fmp = SourceId.of("fmp")
+        val ordered = SourceCatalog(
+            defaults,
+            mapOf(
+                yahoo to setOf(Capability.QUOTE, Capability.RATIOS, Capability.COMPANY_PROFILE),
+                FINNHUB to setOf(Capability.SEARCH, Capability.QUOTE, Capability.RATIOS),
+                TIINGO to setOf(Capability.QUOTE),
+                EODHD to setOf(Capability.QUOTE, Capability.DIVIDENDS),
+                fmp to setOf(Capability.RATIOS, Capability.COMPANY_PROFILE),
+            ),
+            mapOf(
+                yahoo to setOf(SourceRole.US, SourceRole.INTERNATIONAL),
+                FINNHUB to setOf(SourceRole.SEARCH, SourceRole.US),
+                TIINGO to setOf(SourceRole.US, SourceRole.INTERNATIONAL),
+                EODHD to setOf(SourceRole.INTERNATIONAL),
+                fmp to setOf(SourceRole.US),
+            ),
+        )
+
+        test("the default source first, then configuration order, Yahoo Finance last") {
+            ordered.options(SourceRole.US, setOf(Capability.QUOTE, Capability.RATIOS)) shouldBe listOf(FINNHUB, TIINGO, fmp, yahoo)
+            ordered.options(SourceRole.INTERNATIONAL, setOf(Capability.QUOTE, Capability.RATIOS)) shouldBe listOf(EODHD, TIINGO, yahoo)
+        }
+
+        test("a default source without the data is not an option") {
+            ordered.options(SourceRole.INTERNATIONAL, setOf(Capability.COMPANY_PROFILE)) shouldBe listOf(yahoo)
+            ordered.options(SourceRole.US, setOf(Capability.COMPANY_PROFILE)) shouldBe listOf(fmp, yahoo)
+        }
+
+        test("no source provides the data") {
+            ordered.options(SourceRole.US, setOf(Capability.BALANCE_SHEET)) shouldBe emptyList()
+        }
+    }
+
+    context("secondary sources of aggregated data") {
+        val yahoo = SourceId.of("yahoo")
+        val fmp = SourceId.of("fmp")
+        val alphaVantage = SourceId.of("alpha-vantage")
+        val all = setOf(SourceRole.US, SourceRole.INTERNATIONAL)
+        val aggregating = SourceCatalog(
+            defaults,
+            mapOf(
+                yahoo to setOf(Capability.QUOTE, Capability.RATIOS),
+                alphaVantage to setOf(Capability.QUOTE, Capability.RATIOS),
+                TIINGO to setOf(Capability.QUOTE),
+                fmp to setOf(Capability.QUOTE, Capability.RATIOS),
+                EODHD to setOf(Capability.QUOTE, Capability.DIVIDENDS),
+                FINNHUB to setOf(Capability.SEARCH, Capability.QUOTE, Capability.RATIOS),
+                SEC_EDGAR to setOf(Capability.BALANCE_SHEET),
+                SourceId.of("logoapi") to setOf(Capability.LOGO),
+            ),
+            mapOf(
+                yahoo to all,
+                alphaVantage to all,
+                TIINGO to all,
+                fmp to setOf(SourceRole.US),
+                EODHD to setOf(SourceRole.INTERNATIONAL),
+                FINNHUB to setOf(SourceRole.SEARCH, SourceRole.US),
+                SEC_EDGAR to emptySet(),
+                SourceId.of("logoapi") to emptySet(),
+            ),
+        )
+
+        test("the fixed aggregation order regardless of the configuration order, without the default source") {
+            aggregating.secondarySources(SourceRole.US, Capability.QUOTE) shouldBe listOf(fmp, TIINGO, alphaVantage, yahoo)
+            aggregating.secondarySources(SourceRole.INTERNATIONAL, Capability.QUOTE) shouldBe listOf(TIINGO, alphaVantage, yahoo)
+        }
+
+        test("only sources serving the role and providing the data") {
+            aggregating.secondarySources(SourceRole.INTERNATIONAL, Capability.RATIOS) shouldBe listOf(alphaVantage, yahoo)
+            aggregating.secondarySources(SourceRole.US, Capability.DIVIDENDS) shouldBe emptyList()
+        }
+
+        test("SEC EDGAR and logo sources are never secondary sources") {
+            aggregating.secondarySources(SourceRole.US, Capability.BALANCE_SHEET) shouldBe emptyList()
+            aggregating.secondarySources(SourceRole.US, Capability.LOGO) shouldBe emptyList()
+        }
+
+        test("unconfigured sources of the aggregation order are skipped") {
+            catalog.secondarySources(SourceRole.US, Capability.QUOTE) shouldBe listOf(TIINGO)
+        }
+    }
 })

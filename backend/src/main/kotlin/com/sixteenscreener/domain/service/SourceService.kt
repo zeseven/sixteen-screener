@@ -30,6 +30,8 @@ class SourceService(
     private val clock: Clock,
 ) : SourcesUseCase {
 
+    private val descriptionsById: Map<SourceId, SourceDescription> = sources.associateBy { it.id }
+
     override suspend fun sources(profileId: ProfileId): List<SourceOverview> = coroutineScope {
         profiles.existing(profileId)
         val lastCalls = async { lastCalls() }
@@ -62,14 +64,10 @@ class SourceService(
 
     private fun optionsOf(role: SourceRole, capabilities: Set<Capability>): List<SourceOption> {
         val default = catalog.defaultSourceOf(role)
-        return sources
-            .filter { source -> capabilities.any { provides(source.id, role, it) } }
-            .sortedWith(compareBy({ it.id != default }, { it.id == SourceCatalog.LAST_OPTION_SOURCE }))
+        return catalog.options(role, capabilities)
+            .mapNotNull(descriptionsById::get)
             .map { SourceOption(it, isDefault = it.id == default) }
     }
-
-    private fun provides(source: SourceId, role: SourceRole, capability: Capability): Boolean =
-        catalog.supports(source, capability) && catalog.serves(source, role, capability)
 
     private suspend fun lastCalls(): Map<SourceId, SourceCallOutcome> =
         try {
