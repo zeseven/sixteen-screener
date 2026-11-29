@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -24,6 +25,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.sixteenscreener.app.R
 import com.sixteenscreener.app.domain.NumberFormats
+import com.sixteenscreener.app.domain.SecondarySources
 import com.sixteenscreener.app.domain.model.DataStatus
 import com.sixteenscreener.app.domain.model.Indicator
 import com.sixteenscreener.app.domain.model.IndicatorLevel
@@ -33,12 +35,14 @@ import com.sixteenscreener.app.domain.model.Ratio
 import com.sixteenscreener.app.domain.model.RatioUnit
 import com.sixteenscreener.app.domain.model.SourceDataMeta
 import com.sixteenscreener.app.domain.model.SourceId
+import com.sixteenscreener.app.domain.model.SourceOption
 import com.sixteenscreener.app.domain.model.Trend
 import com.sixteenscreener.app.ui.component.QuoteCacheIndicator
 import com.sixteenscreener.app.ui.component.QuotePrice
 import com.sixteenscreener.app.ui.component.indicatorLevelLabel
 import com.sixteenscreener.app.ui.component.indicatorTextColor
 import com.sixteenscreener.app.ui.component.ratioDisplayName
+import com.sixteenscreener.app.ui.detail.SecondarySourceField
 import com.sixteenscreener.app.ui.theme.SixteenTheme
 import java.time.Instant
 
@@ -53,28 +57,39 @@ object PriceAndRatiosTags {
 
 /**
  * "Price and ratio" tab: price with currency, trend color and cache indicator, then the ratio list. A ratio with an indicator is
- * drawn in the color of the indicator's level, the others in the default text color.
+ * drawn in the color of the indicator's level, the others in the default text color. In aggregated data, the price and the ratios
+ * taken from a secondary source have their name and value in a pale color, except a value colored by its indicator, and show the
+ * source name, looked up in the tab's dropdown [options], on tap (ADR-091).
  */
 @Composable
-fun PriceAndRatiosTab(data: PriceAndRatios, modifier: Modifier = Modifier) {
+fun PriceAndRatiosTab(data: PriceAndRatios, modifier: Modifier = Modifier, options: List<SourceOption> = emptyList()) {
     val indicatorLevels = remember(data.indicators) { data.indicators.associate { it.ratioCode to it.level } }
+    val quoteSourceName = data.quote?.let { SecondarySources.ofQuote(it, data.meta) }?.let { SecondarySources.nameOf(it, options) }
     Column(modifier = modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-        SectionTitle(stringResource(R.string.detail_price))
-        PriceLine(data.quote)
+        SecondarySourceField(quoteSourceName) { sourceModifier ->
+            Column(modifier = sourceModifier.fillMaxWidth()) {
+                val secondaryColor = quoteSourceName?.let { SixteenTheme.sourceDataColors.secondarySource }
+                SectionTitle(stringResource(R.string.detail_price), color = secondaryColor ?: MaterialTheme.colorScheme.primary)
+                PriceLine(data.quote, quoteSourceName, secondaryColor ?: Color.Unspecified)
+            }
+        }
         SectionTitle(stringResource(R.string.detail_ratios))
         data.ratios.forEach { ratio ->
-            RatioRow(ratio, indicatorLevels[ratio.code])
+            val sourceName = ratio.source?.let { SecondarySources.nameOf(it, options) }
+            SecondarySourceField(sourceName) { sourceModifier ->
+                RatioRow(ratio, indicatorLevels[ratio.code], sourceName, sourceModifier)
+            }
             HorizontalDivider()
         }
     }
 }
 
 @Composable
-private fun SectionTitle(text: String) {
+private fun SectionTitle(text: String, color: Color = MaterialTheme.colorScheme.primary) {
     Text(
         text = text,
         style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
+        color = color,
         modifier = Modifier
             .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)
             .semantics { heading() }
@@ -83,11 +98,14 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
-private fun PriceLine(quote: Quote?) {
+private fun PriceLine(quote: Quote?, sourceName: String?, color: Color) {
+    val sourceDescription = sourceName?.let { stringResource(R.string.detail_secondary_source_state, it) }
     Row(
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.padding(horizontal = 16.dp),
+        modifier = Modifier
+            .padding(horizontal = 16.dp)
+            .then(sourceDescription?.let { Modifier.semantics { stateDescription = it } } ?: Modifier),
     ) {
         if (quote == null) {
             val noPrice = stringResource(R.string.company_no_price)
@@ -97,34 +115,44 @@ private fun PriceLine(quote: Quote?) {
                 modifier = Modifier.semantics { contentDescription = noPrice }.testTag(PriceAndRatiosTags.PRICE),
             )
         } else {
-            QuotePrice(quote, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.testTag(PriceAndRatiosTags.PRICE))
+            QuotePrice(
+                quote,
+                style = MaterialTheme.typography.headlineMedium,
+                color = color,
+                modifier = Modifier.testTag(PriceAndRatiosTags.PRICE),
+            )
             QuoteCacheIndicator(quote, modifier = Modifier.padding(bottom = 4.dp).testTag(PriceAndRatiosTags.CACHE_INDICATOR))
         }
     }
 }
 
 @Composable
-private fun RatioRow(ratio: Ratio, indicatorLevel: IndicatorLevel?) {
-    val color = indicatorTextColor(indicatorLevel)
-    val levelDescription = indicatorLevel?.let { stringResource(indicatorLevelLabel(it)) }
+private fun RatioRow(ratio: Ratio, indicatorLevel: IndicatorLevel?, sourceName: String?, modifier: Modifier) {
+    val indicatorColor = indicatorLevel?.let { SixteenTheme.indicatorColors.textColorOf(it) }
+    val secondaryColor = sourceName?.let { SixteenTheme.sourceDataColors.secondarySource }
+    val defaultColor = indicatorTextColor(null)
+    val stateText = listOfNotNull(
+        indicatorLevel?.let { stringResource(indicatorLevelLabel(it)) },
+        sourceName?.let { stringResource(R.string.detail_secondary_source_state, it) },
+    ).joinToString(", ").ifEmpty { null }
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 12.dp)
-            .semantics(mergeDescendants = true) { levelDescription?.let { stateDescription = it } }
+            .semantics(mergeDescendants = true) { stateText?.let { stateDescription = it } }
             .testTag(PriceAndRatiosTags.RATIO),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Text(
             text = ratioDisplayName(ratio.name, ratio.unit),
             style = MaterialTheme.typography.bodyMedium,
-            color = color,
+            color = secondaryColor ?: indicatorColor ?: defaultColor,
             modifier = Modifier.testTag(PriceAndRatiosTags.RATIO_NAME),
         )
         Text(
             text = NumberFormats.decimal(ratio.value),
             style = MaterialTheme.typography.bodyMedium,
-            color = color,
+            color = indicatorColor ?: secondaryColor ?: defaultColor,
             modifier = Modifier.testTag(PriceAndRatiosTags.RATIO_VALUE),
         )
     }
@@ -138,7 +166,11 @@ private fun PriceAndRatiosTabPreview() {
             PriceAndRatios(
                 meta = SourceDataMeta(SourceId.FINNHUB, DataStatus.CACHED, Instant.now()),
                 quote = Quote(189.84, "USD", Instant.now(), 187.5, Trend.UP, SourceId.FINNHUB),
-                ratios = listOf(Ratio("PE", "P/E", RatioUnit.RATIO, 31.2), Ratio("ROE", "Return on equity", RatioUnit.PERCENT, 18.4)),
+                ratios = listOf(
+                    Ratio("PE", "P/E", RatioUnit.RATIO, 31.2),
+                    Ratio("ROE", "Return on equity", RatioUnit.PERCENT, 18.4),
+                    Ratio("PB", "P/B", RatioUnit.RATIO, 7.9, source = SourceId("yahoo")),
+                ),
                 indicators = listOf(Indicator("ROE", "ROE", IndicatorLevel.GOOD), Indicator("PE", "P/E", IndicatorLevel.WARNING)),
             ),
         )

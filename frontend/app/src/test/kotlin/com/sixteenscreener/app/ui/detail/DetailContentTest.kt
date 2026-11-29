@@ -37,6 +37,9 @@ import com.sixteenscreener.app.domain.model.CompanyProfileData
 import com.sixteenscreener.app.domain.model.DataStatus
 import com.sixteenscreener.app.domain.model.Dividends
 import com.sixteenscreener.app.domain.model.PriceAndRatios
+import com.sixteenscreener.app.domain.model.ProfileField
+import com.sixteenscreener.app.domain.model.Ratio
+import com.sixteenscreener.app.domain.model.RatioUnit
 import com.sixteenscreener.app.domain.model.SourceId
 import com.sixteenscreener.app.domain.model.SourceOption
 import com.sixteenscreener.app.domain.model.Symbol
@@ -296,6 +299,51 @@ class DetailContentTest {
             tagged(CompanyProfileTags.WEBSITE).assertTextEquals("-")
             tagged(CompanyProfileTags.DESCRIPTION).assertTextEquals("-")
         }
+    }
+
+    @Test
+    fun `aggregated ratios are shown with the status notice of the default source and their source named from the tab options`() {
+        val aggregatedOption = SourceOption(SourceId.AGGREGATED, "Aggregated", isDefault = false, automaticRequests = true)
+        val data = CompanyData.priceAndRatios(
+            ratios = listOf(Ratio("PB", "P/B", RatioUnit.RATIO, 7.9, source = SourceId("yahoo"))),
+            status = DataStatus.NOT_SUPPORTED,
+        )
+        val state = state()
+        setContent(
+            state.copy(
+                priceAndRatios = SourceTabState(
+                    options = listOf(aggregatedOption, finnhubOption, yahooOption),
+                    selectedSource = SourceId.AGGREGATED,
+                    data = TabData(data),
+                ),
+            ),
+        )
+
+        assertEquals(listOf("This source does not provide this data for the company."), texts(SourceDataFrameTags.STATUS_NOTICE))
+        assertEquals(listOf("P/B"), texts(PriceAndRatiosTags.RATIO_NAME))
+        composeRule.onAllNodesWithTag(PriceAndRatiosTags.RATIO)[0].performScrollTo().performClick()
+        tagged(SecondarySourceTags.TOOLTIP).assertTextEquals("Taken from Yahoo Finance")
+    }
+
+    @Test
+    fun `aggregated profile fields are shown with the not requested notice of the default source`() {
+        val aggregatedOption = SourceOption(SourceId.AGGREGATED, "Aggregated", isDefault = false, automaticRequests = true)
+        val profile = CompanyData.companyProfileData(
+            status = DataStatus.NOT_REQUESTED,
+            fieldSources = mapOf(ProfileField.SECTOR to SourceId("yahoo")),
+        )
+        setContent(
+            state(
+                selectedTab = DetailTab.COMPANY_PROFILE,
+                companyProfile = TabData(profile),
+                profileOptions = listOf(aggregatedOption, finnhubOption, yahooOption),
+            ),
+        )
+
+        assertEquals(listOf("No data yet. Tap refresh to load."), texts(SourceDataFrameTags.STATUS_NOTICE))
+        assertEquals("Technology", texts(CompanyProfileTags.FIELD_VALUE)[2])
+        composeRule.onAllNodesWithTag(CompanyProfileTags.FIELD)[2].performScrollTo().performClick()
+        tagged(SecondarySourceTags.TOOLTIP).assertTextEquals("Taken from Yahoo Finance")
     }
 
     @Test

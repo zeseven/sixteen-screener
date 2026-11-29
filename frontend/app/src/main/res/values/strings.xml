@@ -180,6 +180,9 @@
     <string name="detail_source_option_default_manual_only">%1$s (default, manual only)</string>
     <string name="detail_no_source">No source provides this data for this company.</string>
     <string name="detail_source_with_age">Source: %1$s, %2$s</string>
+    <string name="detail_secondary_source">Taken from %1$s</string>
+    <string name="detail_secondary_source_state">from %1$s</string>
+    <string name="detail_secondary_source_show">show the source</string>
     <string name="data_age_just_now">updated just now</string>
     <plurals name="data_age_minutes">
         <item quantity="one">updated %1$d minute ago</item>

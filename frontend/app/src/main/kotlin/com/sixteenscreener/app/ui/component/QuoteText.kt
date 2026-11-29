@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -18,12 +19,16 @@ import com.sixteenscreener.app.domain.model.Trend
 import com.sixteenscreener.app.domain.NumberFormats
 import com.sixteenscreener.app.ui.theme.SixteenTheme
 
-/** Price with currency symbol in the trend color; the content description keeps the currency code and adds the trend. */
+/**
+ * Price with currency symbol in the trend color, or in [color] when it is specified; the content description keeps the currency code
+ * and adds the trend.
+ */
 @Composable
 fun QuotePrice(
     quote: Quote,
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.bodyMedium,
+    color: Color = Color.Unspecified,
 ) {
     val price = NumberFormats.price(quote.price, quote.currency)
     val description = stringResource(
@@ -34,7 +39,7 @@ fun QuotePrice(
     Text(
         text = price,
         style = style,
-        color = priceColor(quote.trend),
+        color = color.takeOrElse { priceColor(quote.trend) },
         maxLines = 1,
         modifier = modifier.semantics { contentDescription = description },
     )

@@ -200,7 +200,10 @@ private val DetailTab.title: Int
 
 @Composable
 private fun PriceAndRatiosContent(uiState: DetailUiState, onSourceSelected: (DetailTab, SourceId) -> Unit) {
-    SourceTabContent(DetailTab.PRICE_AND_RATIOS, uiState.priceAndRatios, uiState, onSourceSelected, PriceAndRatios::meta) { PriceAndRatiosTab(it) }
+    val state = uiState.priceAndRatios
+    SourceTabContent(DetailTab.PRICE_AND_RATIOS, state, uiState, onSourceSelected, PriceAndRatios::meta) {
+        PriceAndRatiosTab(it, options = state.options)
+    }
 }
 
 @Composable
@@ -262,7 +265,7 @@ private fun CompanyProfileContent(uiState: DetailUiState, onSourceSelected: (Det
                 error = data.error,
                 inScrollableParent = true,
             ) {
-                CompanyProfileTab(data.value?.profile)
+                CompanyProfileTab(data.value?.profile, fieldSources = data.value?.fieldSources.orEmpty(), options = profile.options)
             }
         }
     }

@@ -28,6 +28,7 @@ class SixteenThemeTest {
     private lateinit var priceColors: PriceColors
     private lateinit var indicatorColors: IndicatorColors
     private lateinit var companyColors: CompanyColors
+    private lateinit var sourceDataColors: SourceDataColors
 
     private fun captureTheme(darkTheme: Boolean, dynamicColor: Boolean) {
         composeRule.setContent {
@@ -36,6 +37,7 @@ class SixteenThemeTest {
                 priceColors = SixteenTheme.priceColors
                 indicatorColors = SixteenTheme.indicatorColors
                 companyColors = SixteenTheme.companyColors
+                sourceDataColors = SixteenTheme.sourceDataColors
             }
         }
         composeRule.waitForIdle()
@@ -133,6 +135,37 @@ class SixteenThemeTest {
     fun `not stock name color is readable on the background`() {
         assertTrue(contrast(NotStockNameLight, LightColorScheme.surface) >= 4.5)
         assertTrue(contrast(NotStockNameDark, DarkColorScheme.surface) >= 4.5)
+    }
+
+    @Test
+    fun `source data colors use a steel blue secondary source color in the light theme`() {
+        captureTheme(darkTheme = false, dynamicColor = false)
+        assertEquals(SourceDataColors(secondarySource = Color(0xFF4A778E)), sourceDataColors)
+    }
+
+    @Test
+    fun `source data colors use a pale steel blue secondary source color in the dark theme`() {
+        captureTheme(darkTheme = true, dynamicColor = false)
+        assertEquals(SourceDataColors(secondarySource = Color(0xFF9CC3D8)), sourceDataColors)
+    }
+
+    @Test
+    @Config(sdk = [31])
+    fun `dynamic colors do not change the secondary source color`() {
+        captureTheme(darkTheme = false, dynamicColor = true)
+        assertEquals(SecondarySourceLight, sourceDataColors.secondarySource)
+    }
+
+    @Test
+    fun `secondary source color is readable on the background and differs from the not stock, indicator and text colors`() {
+        assertTrue(contrast(SecondarySourceLight, LightColorScheme.surface) >= 4.5)
+        assertTrue(contrast(SecondarySourceDark, DarkColorScheme.surface) >= 4.5)
+        assertTrue(hueDistance(SecondarySourceLight, NotStockNameLight) >= 30f)
+        assertTrue(hueDistance(SecondarySourceDark, NotStockNameDark) >= 30f)
+        val lightColors = listOf(PriceUpLight, PriceDownLight, IndicatorWarningLight, LightColorScheme.onSurface, LightColorScheme.onSurfaceVariant)
+        val darkColors = listOf(PriceUpDark, PriceDownDark, IndicatorWarningDark, DarkColorScheme.onSurface, DarkColorScheme.onSurfaceVariant)
+        assertTrue(SecondarySourceLight !in lightColors)
+        assertTrue(SecondarySourceDark !in darkColors)
     }
 
     @Test

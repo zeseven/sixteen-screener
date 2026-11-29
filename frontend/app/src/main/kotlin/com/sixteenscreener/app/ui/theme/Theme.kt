@@ -23,6 +23,7 @@ fun SixteenTheme(
         LocalPriceColors provides priceColors(darkTheme, colorScheme.onSurface),
         LocalIndicatorColors provides indicatorColors(darkTheme),
         LocalCompanyColors provides companyColors(darkTheme),
+        LocalSourceDataColors provides sourceDataColors(darkTheme),
     ) {
         MaterialTheme(colorScheme = colorScheme, content = content)
     }
@@ -43,6 +44,11 @@ object SixteenTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalCompanyColors.current
+
+    val sourceDataColors: SourceDataColors
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalSourceDataColors.current
 }
 
 @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)
