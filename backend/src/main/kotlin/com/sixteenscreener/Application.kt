@@ -49,6 +49,7 @@ import com.sixteenscreener.domain.service.LogoService
 import com.sixteenscreener.domain.service.LogoTier
 import com.sixteenscreener.domain.service.MarketResolver
 import com.sixteenscreener.domain.service.NoSymbolDirectory
+import com.sixteenscreener.domain.service.PriceHistoryService
 import com.sixteenscreener.domain.service.ProfileService
 import com.sixteenscreener.domain.service.RateLimiter
 import com.sixteenscreener.domain.service.SearchResponseCache
@@ -65,6 +66,7 @@ import com.sixteenscreener.port.inbound.CompanyDataUseCase
 import com.sixteenscreener.port.inbound.ExchangesUseCase
 import com.sixteenscreener.port.inbound.IndicatorSettingsUseCase
 import com.sixteenscreener.port.inbound.LogoUseCase
+import com.sixteenscreener.port.inbound.PriceHistoryUseCase
 import com.sixteenscreener.port.inbound.ProfileUseCase
 import com.sixteenscreener.port.inbound.SearchUseCase
 import com.sixteenscreener.port.inbound.SourcesUseCase
@@ -157,6 +159,9 @@ class AppServices(
     val tagsUseCase: TagsUseCase = TagService(profiles, clock)
 
     val companyDataUseCase: CompanyDataUseCase get() = companyData
+
+    val priceHistoryUseCase: PriceHistoryUseCase =
+        PriceHistoryService(sourceCatalog, profiles, symbolDirectory, companyCache, marketResolver, clock)
 
     val searchUseCase: SearchUseCase = SearchService(
         profiles = profiles,

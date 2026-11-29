@@ -9,7 +9,7 @@ fun Application.configureRouting(services: AppServices) {
         profileRoutes(services.profileUseCase)
         watchlistRoutes(services.watchlistUseCase, services.profileUseCase)
         searchRoutes(services.searchUseCase)
-        companyRoutes(services.companyDataUseCase)
+        companyRoutes(services.companyDataUseCase, services.priceHistoryUseCase)
         sourceRoutes(services.sourcesUseCase)
         logoRoutes(services.logoUseCase)
         exchangeRoutes(services.exchangesUseCase)

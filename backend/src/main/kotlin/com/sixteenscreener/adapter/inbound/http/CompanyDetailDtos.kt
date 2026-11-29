@@ -8,6 +8,8 @@ import com.sixteenscreener.domain.model.DataStatus
 import com.sixteenscreener.domain.model.Dividend
 import com.sixteenscreener.domain.model.DividendsData
 import com.sixteenscreener.domain.model.PriceAndRatios
+import com.sixteenscreener.domain.model.PriceHistory
+import com.sixteenscreener.domain.model.QuoteHistoryEntry
 import com.sixteenscreener.domain.model.Ratio
 import com.sixteenscreener.domain.model.SourceData
 import com.sixteenscreener.domain.model.SourceId
@@ -184,4 +186,32 @@ fun DividendsData.toDto() = DividendsResponseDto(
     meta = dividends.toMetaDto(),
     dividendYield = dividendYield,
     dividends = dividends.data?.items.orEmpty().map { it.toDto() },
+)
+
+@Serializable
+data class PriceHistoryEntryDto(
+    val date: String,
+    val price: Double,
+    val currency: String,
+)
+
+@Serializable
+data class PriceHistoryResponseDto(
+    val source: String,
+    val from: String,
+    val to: String,
+    val entries: List<PriceHistoryEntryDto>,
+)
+
+private fun QuoteHistoryEntry.toDto() = PriceHistoryEntryDto(
+    date = marketDate.toString(),
+    price = quote.price,
+    currency = quote.currency,
+)
+
+fun PriceHistory.toDto() = PriceHistoryResponseDto(
+    source = source.value,
+    from = from.toString(),
+    to = to.toString(),
+    entries = entries.map { it.toDto() },
 )

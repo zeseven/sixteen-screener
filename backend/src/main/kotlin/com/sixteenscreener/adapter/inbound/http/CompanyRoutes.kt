@@ -5,6 +5,7 @@ import com.sixteenscreener.domain.model.RequestTrigger
 import com.sixteenscreener.domain.model.SourceId
 import com.sixteenscreener.domain.model.Symbol
 import com.sixteenscreener.port.inbound.CompanyDataUseCase
+import com.sixteenscreener.port.inbound.PriceHistoryUseCase
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
@@ -25,7 +26,7 @@ private fun ApplicationCall.companyDataRequest() = CompanyDataRequest(
     trigger = triggerParameter(),
 )
 
-fun Route.companyRoutes(companyData: CompanyDataUseCase) {
+fun Route.companyRoutes(companyData: CompanyDataUseCase, priceHistory: PriceHistoryUseCase) {
     route("/profiles/{profileId}/companies/{symbol}") {
         get("/price-ratios") {
             val (profileId, symbol, source, trigger) = call.companyDataRequest()
@@ -42,6 +43,9 @@ fun Route.companyRoutes(companyData: CompanyDataUseCase) {
         get("/profile") {
             val (profileId, symbol, source, trigger) = call.companyDataRequest()
             call.respond(companyData.companyProfile(profileId, symbol, source, trigger).toDto())
+        }
+        get("/price-history") {
+            call.respond(priceHistory.priceHistory(call.profileIdParameter(), call.symbolParameter()).toDto())
         }
     }
 }
