@@ -41,7 +41,12 @@ class AppNavHostTest {
                 Button(onClick = { navigator.openDetail(Symbol("MSFT")) }) { Text("Open symbol") }
             }
         },
-        detail = { route, _ -> Text("Detail ${route.symbol.value}: ${route.initialCompany?.name ?: "no summary"}") },
+        detail = { route, navigator ->
+            Column {
+                Text("Detail ${route.symbol.value}: ${route.initialCompany?.name ?: "no summary"}")
+                Button(onClick = { navigator.openPriceHistory(route.symbol, "AAPL") }) { Text("Open price history") }
+            }
+        },
         settings = { navigator ->
             Column {
                 Text("Settings content")
@@ -50,6 +55,7 @@ class AppNavHostTest {
             }
         },
         indicatorSettings = { Text("Indicator settings content") },
+        priceHistory = { route, _ -> Text("Price history ${route.symbol.value} ${route.ticker}") },
     )
 
     private var hasProfile by mutableStateOf(false)
@@ -169,6 +175,18 @@ class AppNavHostTest {
         composeRule.onNodeWithText("Detail AAPL: Apple Inc.").assertDoesNotExist()
         composeRule.onNodeWithText("Tab SEARCH").assertExists()
         composeRule.onNodeWithText("SEARCH count 1").assertExists()
+    }
+
+    @Test
+    fun `price history opens from the detailed screen and back returns to it`() {
+        start(hasProfile = true)
+        clickText("Open row")
+
+        clickText("Open price history")
+        composeRule.onNodeWithText("Price history AAPL AAPL").assertExists()
+
+        pressBack()
+        composeRule.onNodeWithText("Detail AAPL: Apple Inc.").assertExists()
     }
 
     @Test

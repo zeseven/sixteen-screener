@@ -112,6 +112,14 @@
     <string name="connection_app_error">Last call failed with an internal error</string>
     <string name="sources_empty">No sources configured</string>
 
+    <string name="price_history_open">Show price history</string>
+    <string name="price_history_title">%1$s price history</string>
+    <string name="price_history_loading">Loading price history</string>
+    <string name="price_history_empty">No cached prices</string>
+    <string name="price_history_retry">Retry</string>
+    <string name="price_history_graph_description">Price graph from %1$s to %2$s, highest price %3$s</string>
+    <string name="price_history_graph_empty_description">Price graph from %1$s to %2$s without prices</string>
+
     <string name="exchanges_filter_label">Filter exchanges</string>
     <string name="exchanges_filter_clear">Clear filter</string>
     <string name="exchanges_loading">Loading exchanges</string>

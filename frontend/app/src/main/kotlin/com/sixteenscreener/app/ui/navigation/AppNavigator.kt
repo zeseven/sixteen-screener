@@ -42,6 +42,12 @@ class AppNavigator(
         backStack.add(DetailRoute(symbol))
     }
 
+    /** Opens the price history screen of [symbol], unless it is already shown. */
+    fun openPriceHistory(symbol: Symbol, ticker: String) {
+        val route = PriceHistoryRoute(symbol, ticker)
+        if (currentRoute != route) backStack.add(route)
+    }
+
     fun openSettings() {
         if (currentRoute != SettingsRoute) backStack.add(SettingsRoute)
     }

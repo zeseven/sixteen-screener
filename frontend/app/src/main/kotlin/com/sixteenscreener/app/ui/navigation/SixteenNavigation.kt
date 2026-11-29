@@ -8,6 +8,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sixteenscreener.app.ui.detail.DetailScreen
 import com.sixteenscreener.app.ui.exchanges.ExchangesScreen
 import com.sixteenscreener.app.ui.indicators.IndicatorSettingsScreen
+import com.sixteenscreener.app.ui.pricehistory.PriceHistoryScreen
 import com.sixteenscreener.app.ui.profile.ProfileScreen
 import com.sixteenscreener.app.ui.search.SearchScreen
 import com.sixteenscreener.app.ui.settings.SettingsScreen
@@ -47,4 +48,5 @@ private val AppScreens = AppDestinations(
         )
     },
     indicatorSettings = { navigator -> IndicatorSettingsScreen(onBack = navigator::goBack) },
+    priceHistory = { route, navigator -> PriceHistoryScreen(route = route, onBack = navigator::goBack) },
 )

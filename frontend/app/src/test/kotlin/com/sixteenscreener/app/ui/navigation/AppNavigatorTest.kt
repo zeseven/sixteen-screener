@@ -49,6 +49,26 @@ class AppNavigatorTest {
     }
 
     @Test
+    fun `price history opens on top of the detailed screen`() {
+        val detail = DetailRoute(Symbol("SAP.DE"))
+        val navigator = navigator(MainRoute, detail)
+
+        navigator.openPriceHistory(Symbol("SAP.DE"), "SAP")
+
+        assertEquals(listOf(MainRoute, detail, PriceHistoryRoute(Symbol("SAP.DE"), "SAP")), navigator.backStack.toList())
+    }
+
+    @Test
+    fun `price history already shown is not opened twice`() {
+        val navigator = navigator(MainRoute, DetailRoute(Symbol("AAPL")))
+
+        navigator.openPriceHistory(Symbol("AAPL"), "AAPL")
+        navigator.openPriceHistory(Symbol("AAPL"), "AAPL")
+
+        assertEquals(3, navigator.backStack.size)
+    }
+
+    @Test
     fun `back pops the top route but never the last one`() {
         val navigator = navigator(MainRoute, SettingsRoute)
 
@@ -152,5 +172,12 @@ class AppNavigatorTest {
         val route = DetailRoute(Symbol("AAPL"))
 
         assertEquals(route, Json.decodeFromString<DetailRoute>(Json.encodeToString(route)))
+    }
+
+    @Test
+    fun `price history route survives serialization`() {
+        val route = PriceHistoryRoute(Symbol("SAP.DE"), "SAP")
+
+        assertEquals(route, Json.decodeFromString<PriceHistoryRoute>(Json.encodeToString(route)))
     }
 }

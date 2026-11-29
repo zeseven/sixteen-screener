@@ -27,6 +27,13 @@ data class DetailRoute(
     val initiallyInWatchlist: Boolean = false,
 ) : NavKey
 
+/** Price history screen of [symbol], titled with its [ticker]. */
+@Serializable
+data class PriceHistoryRoute(
+    val symbol: Symbol,
+    val ticker: String,
+) : NavKey
+
 /** Settings screen. */
 @Serializable
 data object SettingsRoute : NavKey

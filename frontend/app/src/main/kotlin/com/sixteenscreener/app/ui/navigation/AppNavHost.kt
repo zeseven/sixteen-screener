@@ -20,6 +20,7 @@ class AppDestinations(
     val detail: @Composable (route: DetailRoute, navigator: AppNavigator) -> Unit,
     val settings: @Composable (navigator: AppNavigator) -> Unit,
     val indicatorSettings: @Composable (navigator: AppNavigator) -> Unit,
+    val priceHistory: @Composable (route: PriceHistoryRoute, navigator: AppNavigator) -> Unit,
 )
 
 /**
@@ -54,6 +55,7 @@ fun AppNavHost(
             entry<DetailRoute> { route -> destinations.detail(route, navigator) }
             entry<SettingsRoute> { destinations.settings(navigator) }
             entry<IndicatorSettingsRoute> { destinations.indicatorSettings(navigator) }
+            entry<PriceHistoryRoute> { route -> destinations.priceHistory(route, navigator) }
         },
     )
 }
