@@ -29,6 +29,7 @@ data class RatioDto(
     val name: String,
     val unit: String,
     val value: Double?,
+    val source: String?,
 )
 
 @Serializable
@@ -91,6 +92,7 @@ data class CompanyProfileResponseDto(
     val meta: SourceDataMetaDto,
     val profile: CompanyProfileDto?,
     val tags: List<TagDto>,
+    val fieldSources: Map<String, String>,
 )
 
 private fun metaOf(source: SourceId, status: DataStatus, fetchedAt: Instant?) =
@@ -98,7 +100,7 @@ private fun metaOf(source: SourceId, status: DataStatus, fetchedAt: Instant?) =
 
 private fun SourceData<*>.toMetaDto() = metaOf(source, status, fetchedAt)
 
-private fun Ratio.toDto() = RatioDto(code = code.name, name = name, unit = unit.name, value = value)
+private fun Ratio.toDto(source: SourceId?) = RatioDto(code = code.name, name = name, unit = unit.name, value = value, source = source?.value)
 
 private fun BalanceSheetItem.toDto() = BalanceSheetItemDto(concept = concept, label = label, value = value, unit = unit)
 
@@ -113,8 +115,9 @@ private fun BalanceSheetPeriod.toDto() = BalanceSheetPeriodDto(
 
 fun PriceAndRatios.toDto() = PriceAndRatiosResponseDto(
     meta = metaOf(source, status, fetchedAt),
-    quote = quote.toQuoteDto(),
-    ratios = ratios.data?.items.orEmpty().map { it.toDto() },
+    quote = if (aggregated != null) aggregated.quote?.toQuoteDto() else quote.toQuoteDto(),
+    ratios = aggregated?.let { shown -> shown.ratios.items.map { it.toDto(shown.ratioSources[it.code]) } }
+        ?: ratios.data?.items.orEmpty().map { it.toDto(source = null) },
     indicators = indicators.map { it.toDto() },
 )
 
@@ -148,6 +151,7 @@ fun CompanyProfileData.toDto() = CompanyProfileResponseDto(
         )
     },
     tags = tags.map { it.toDto() },
+    fieldSources = fieldSources.entries.associate { (field, source) -> field.fieldName to source.value },
 )
 
 @Serializable

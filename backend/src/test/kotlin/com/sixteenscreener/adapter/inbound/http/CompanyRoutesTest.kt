@@ -237,6 +237,7 @@ class CompanyRoutesTest : FunSpec({
                         "name" to JsonPrimitive("P/E"),
                         "unit" to JsonPrimitive("RATIO"),
                         "value" to JsonPrimitive(30.5),
+                        "source" to JsonNull,
                     ),
                 )
                 ratioItems.first { it["code"] == JsonPrimitive("ROE") }["unit"] shouldBe JsonPrimitive("PERCENT")
@@ -426,8 +427,9 @@ class CompanyRoutesTest : FunSpec({
 
                 val body = client.get("/profiles/${saved.id}/companies/AAPL/profile").json()
 
-                body.keys shouldBe setOf("meta", "profile", "tags")
+                body.keys shouldBe setOf("meta", "profile", "tags", "fieldSources")
                 body["tags"] shouldBe JsonArray(emptyList())
+                body["fieldSources"] shouldBe JsonObject(emptyMap())
                 body.meta() shouldBe meta("FRESH", "2026-11-14T12:00:00Z")
                 body["profile"] shouldBe JsonObject(
                     mapOf(
@@ -507,7 +509,7 @@ class CompanyRoutesTest : FunSpec({
 
                 val body = client.get("/profiles/${saved.id}/companies/AAPL/profile?source=finnhub").json()
 
-                body shouldBe JsonObject(mapOf("meta" to meta("NO_DATA", null), "profile" to JsonNull, "tags" to JsonArray(emptyList())))
+                body shouldBe JsonObject(mapOf("meta" to meta("NO_DATA", null), "profile" to JsonNull, "tags" to JsonArray(emptyList()), "fieldSources" to JsonObject(emptyMap())))
             }
         }
 
