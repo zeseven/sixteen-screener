@@ -7,6 +7,7 @@ import com.sixteenscreener.app.domain.model.CompanyProfileData
 import com.sixteenscreener.app.domain.model.CompanySources
 import com.sixteenscreener.app.domain.model.Dividends
 import com.sixteenscreener.app.domain.model.PriceAndRatios
+import com.sixteenscreener.app.domain.model.PriceHistory
 import com.sixteenscreener.app.domain.model.RequestTrigger
 import com.sixteenscreener.app.domain.model.SourceId
 import com.sixteenscreener.app.domain.model.Symbol
@@ -29,6 +30,9 @@ interface CompanyRepository {
         source: SourceId? = null,
         trigger: RequestTrigger = RequestTrigger.AUTO,
     ): ApiResult<PriceAndRatios>
+
+    /** Cached per-day prices of the profile's default source of the company's role; no source is called (ADR-093). */
+    suspend fun getPriceHistory(symbol: Symbol): ApiResult<PriceHistory>
 
     /** Dividends from [source]. */
     suspend fun getDividends(
@@ -63,6 +67,9 @@ class DefaultCompanyRepository @Inject constructor(
 
     override suspend fun getPriceAndRatios(symbol: Symbol, source: SourceId?, trigger: RequestTrigger): ApiResult<PriceAndRatios> =
         profileRepository.withActiveProfile { profileId -> apiClient.getPriceAndRatios(profileId, symbol, source, trigger) }
+
+    override suspend fun getPriceHistory(symbol: Symbol): ApiResult<PriceHistory> =
+        profileRepository.withActiveProfile { profileId -> apiClient.getPriceHistory(profileId, symbol) }
 
     override suspend fun getDividends(symbol: Symbol, source: SourceId?, trigger: RequestTrigger): ApiResult<Dividends> =
         profileRepository.withActiveProfile { profileId -> apiClient.getDividends(profileId, symbol, source, trigger) }

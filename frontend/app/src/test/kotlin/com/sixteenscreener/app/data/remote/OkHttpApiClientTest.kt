@@ -21,6 +21,8 @@ import com.sixteenscreener.app.domain.model.LimitInterval
 import com.sixteenscreener.app.domain.model.LimitUnit
 import com.sixteenscreener.app.domain.model.Market
 import com.sixteenscreener.app.domain.model.MarketData
+import com.sixteenscreener.app.domain.model.PriceHistory
+import com.sixteenscreener.app.domain.model.PriceHistoryEntry
 import com.sixteenscreener.app.domain.model.ProblemDetails
 import com.sixteenscreener.app.domain.model.Profile
 import com.sixteenscreener.app.domain.model.ProfileField
@@ -603,6 +605,86 @@ class OkHttpApiClientTest {
 
         assertEquals("/profiles/${profileId.value}/companies/SAP.DE/dividends?source=yahoo&trigger=AUTO", server.takeRequest().pathAndQuery())
         assertEquals("/profiles/${profileId.value}/companies/SAP.DE/profile?source=yahoo&trigger=AUTO", server.takeRequest().pathAndQuery())
+    }
+
+    @Test
+    fun `getPriceHistory requests the history without source and trigger and parses it ignoring unknown fields`() = runTest {
+        enqueueFixture("price_history.json")
+
+        val history = client.getPriceHistory(profileId, Symbol("AAPL")).value()
+
+        val request = server.takeRequest()
+        assertEquals("GET", request.method)
+        assertEquals("/profiles/${profileId.value}/companies/AAPL/price-history", request.pathAndQuery())
+        assertEquals(
+            PriceHistory(
+                source = SourceId.FINNHUB,
+                from = LocalDate.of(2026, 10, 30),
+                to = LocalDate.of(2026, 11, 29),
+                entries = listOf(
+                    PriceHistoryEntry(LocalDate.of(2026, 11, 27), 189.84, "USD"),
+                    PriceHistoryEntry(LocalDate.of(2026, 11, 26), 187.5, "USD"),
+                    PriceHistoryEntry(LocalDate.of(2026, 11, 20), 0.0, "USD"),
+                ),
+            ),
+            history,
+        )
+    }
+
+    @Test
+    fun `getPriceHistory parses an empty history`() = runTest {
+        enqueue(body = """{"source":"eodhd","from":"2026-10-30","to":"2026-11-29","entries":[]}""")
+
+        val history = client.getPriceHistory(profileId, Symbol("SAP.DE")).value()
+
+        assertEquals(PriceHistory(SourceId.EODHD, LocalDate.of(2026, 10, 30), LocalDate.of(2026, 11, 29), emptyList()), history)
+    }
+
+    @Test
+    fun `getPriceHistory sorts the entries newest first`() = runTest {
+        enqueue(
+            body = """
+                {"source":"finnhub","from":"2026-10-30","to":"2026-11-29","entries":[
+                  {"date":"2026-11-02","price":10.0,"currency":"USD"},
+                  {"date":"2026-11-28","price":12.0,"currency":"USD"}]}
+            """.trimIndent(),
+        )
+
+        val dates = client.getPriceHistory(profileId, Symbol("AAPL")).value().entries.map { it.date }
+
+        assertEquals(listOf(LocalDate.of(2026, 11, 28), LocalDate.of(2026, 11, 2)), dates)
+    }
+
+    @Test
+    fun `getPriceHistory encodes the symbol as one path segment`() = runTest {
+        enqueue(body = """{"source":"finnhub","from":"2026-10-30","to":"2026-11-29","entries":[]}""")
+
+        client.getPriceHistory(profileId, Symbol("BRK/B"))
+
+        assertEquals("/profiles/${profileId.value}/companies/BRK%2FB/price-history", server.takeRequest().pathAndQuery())
+    }
+
+    @Test
+    fun `getPriceHistory with an invalid date is a parse error`() = runTest {
+        enqueue(body = """{"source":"finnhub","from":"30.10.2026","to":"2026-11-29","entries":[]}""")
+
+        assertTrue(client.getPriceHistory(profileId, Symbol("AAPL")).error() is ApiError.Parse)
+    }
+
+    @Test
+    fun `getPriceHistory without entries is a parse error`() = runTest {
+        enqueue(body = """{"source":"finnhub","from":"2026-10-30","to":"2026-11-29"}""")
+
+        assertTrue(client.getPriceHistory(profileId, Symbol("AAPL")).error() is ApiError.Parse)
+    }
+
+    @Test
+    fun `getPriceHistory maps 404 to not found with the problem detail`() = runTest {
+        enqueueProblem("problem_404.json", 404)
+
+        val error = client.getPriceHistory(profileId, Symbol("NOPE")).error()
+
+        assertEquals(ApiError.NotFound(ProblemDetails(null, "Not Found", 404, "Profile ${profileId.value} not found")), error)
     }
 
     @Test

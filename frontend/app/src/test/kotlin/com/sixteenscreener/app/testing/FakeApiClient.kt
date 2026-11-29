@@ -10,6 +10,7 @@ import com.sixteenscreener.app.domain.model.Exchange
 import com.sixteenscreener.app.domain.model.IndicatorSetting
 import com.sixteenscreener.app.domain.model.MarketData
 import com.sixteenscreener.app.domain.model.PriceAndRatios
+import com.sixteenscreener.app.domain.model.PriceHistory
 import com.sixteenscreener.app.domain.model.Profile
 import com.sixteenscreener.app.domain.model.ProfileId
 import com.sixteenscreener.app.domain.model.RequestTrigger
@@ -34,6 +35,7 @@ class FakeApiClient : ApiClient {
     var getCompanySources: suspend (ProfileId, Symbol) -> ApiResult<CompanySources> = { _, _ -> notStubbed() }
     var getPriceAndRatios: suspend (ProfileId, Symbol, SourceId?, RequestTrigger) -> ApiResult<PriceAndRatios> =
         { _, _, _, _ -> notStubbed() }
+    var getPriceHistory: suspend (ProfileId, Symbol) -> ApiResult<PriceHistory> = { _, _ -> notStubbed() }
     var getDividends: suspend (ProfileId, Symbol, SourceId?, RequestTrigger) -> ApiResult<Dividends> =
         { _, _, _, _ -> notStubbed() }
     var getBalanceSheet: suspend (ProfileId, Symbol, SourceId?, RequestTrigger) -> ApiResult<BalanceSheet> =
@@ -76,6 +78,9 @@ class FakeApiClient : ApiClient {
         record("getPriceAndRatios(${profileId.value}, ${symbol.value}, ${source?.value}, ${trigger.name})") {
             getPriceAndRatios.invoke(profileId, symbol, source, trigger)
         }
+
+    override suspend fun getPriceHistory(profileId: ProfileId, symbol: Symbol) =
+        record("getPriceHistory(${profileId.value}, ${symbol.value})") { getPriceHistory.invoke(profileId, symbol) }
 
     override suspend fun getDividends(profileId: ProfileId, symbol: Symbol, source: SourceId?, trigger: RequestTrigger) =
         record("getDividends(${profileId.value}, ${symbol.value}, ${source?.value}, ${trigger.name})") {

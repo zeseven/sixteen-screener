@@ -8,6 +8,7 @@ import com.sixteenscreener.app.data.remote.dto.DividendsResponseDto
 import com.sixteenscreener.app.data.remote.dto.ExchangesDto
 import com.sixteenscreener.app.data.remote.dto.IndicatorSettingsDto
 import com.sixteenscreener.app.data.remote.dto.PriceAndRatiosResponseDto
+import com.sixteenscreener.app.data.remote.dto.PriceHistoryResponseDto
 import com.sixteenscreener.app.data.remote.dto.ProblemDto
 import com.sixteenscreener.app.data.remote.dto.ProfileCreateDto
 import com.sixteenscreener.app.data.remote.dto.ProfileDto
@@ -34,6 +35,7 @@ import com.sixteenscreener.app.domain.model.Exchange
 import com.sixteenscreener.app.domain.model.IndicatorSetting
 import com.sixteenscreener.app.domain.model.MarketData
 import com.sixteenscreener.app.domain.model.PriceAndRatios
+import com.sixteenscreener.app.domain.model.PriceHistory
 import com.sixteenscreener.app.domain.model.ProblemDetails
 import com.sixteenscreener.app.domain.model.Profile
 import com.sixteenscreener.app.domain.model.ProfileId
@@ -119,6 +121,11 @@ class OkHttpApiClient @Inject constructor(
     ): ApiResult<PriceAndRatios> =
         get(companyDataUrl(profileId, symbol, "price-ratios", source, trigger)) {
             json.decodeFromString<PriceAndRatiosResponseDto>(it).toDomain()
+        }
+
+    override suspend fun getPriceHistory(profileId: ProfileId, symbol: Symbol): ApiResult<PriceHistory> =
+        get(profileUrl(profileId, "companies", symbol.value, "price-history")) {
+            json.decodeFromString<PriceHistoryResponseDto>(it).toDomain()
         }
 
     override suspend fun getDividends(

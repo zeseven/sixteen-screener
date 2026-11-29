@@ -4,6 +4,7 @@ import com.sixteenscreener.app.domain.model.ActiveProfile
 import com.sixteenscreener.app.domain.model.ApiError
 import com.sixteenscreener.app.domain.model.ApiResult
 import com.sixteenscreener.app.domain.model.CompanySources
+import com.sixteenscreener.app.domain.model.PriceHistory
 import com.sixteenscreener.app.domain.model.ProfileId
 import com.sixteenscreener.app.domain.model.RequestTrigger
 import com.sixteenscreener.app.domain.model.SourceId
@@ -15,6 +16,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
 
 class DefaultCompanyRepositoryTest {
 
@@ -74,6 +76,25 @@ class DefaultCompanyRepositoryTest {
         repository.getCompanyProfile(apple, SourceId("yahoo"), RequestTrigger.MANUAL)
 
         assertEquals(listOf("getCompanyProfile(p1, AAPL, yahoo, MANUAL)"), apiClient.calls)
+    }
+
+    @Test
+    fun `price history is requested for the active profile`() = runTest {
+        val history = PriceHistory(SourceId.FINNHUB, LocalDate.of(2026, 10, 30), LocalDate.of(2026, 11, 29), emptyList())
+        apiClient.getPriceHistory = { _, _ -> ApiResult.Success(history) }
+
+        val result = repository.getPriceHistory(apple)
+
+        assertEquals(ApiResult.Success(history), result)
+        assertEquals(listOf("getPriceHistory(p1, AAPL)"), apiClient.calls)
+    }
+
+    @Test
+    fun `no price history request without an active profile`() = runTest {
+        profileRepository.currentProfile.value = null
+
+        assertEquals(ApiResult.Failure(ApiError.NoProfile), repository.getPriceHistory(apple))
+        assertTrue(apiClient.calls.isEmpty())
     }
 
     @Test

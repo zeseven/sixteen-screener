@@ -9,6 +9,7 @@ import com.sixteenscreener.app.domain.model.Exchange
 import com.sixteenscreener.app.domain.model.IndicatorSetting
 import com.sixteenscreener.app.domain.model.MarketData
 import com.sixteenscreener.app.domain.model.PriceAndRatios
+import com.sixteenscreener.app.domain.model.PriceHistory
 import com.sixteenscreener.app.domain.model.Profile
 import com.sixteenscreener.app.domain.model.ProfileId
 import com.sixteenscreener.app.domain.model.RequestTrigger
@@ -67,6 +68,12 @@ interface ApiClient {
         source: SourceId? = null,
         trigger: RequestTrigger = RequestTrigger.AUTO,
     ): ApiResult<PriceAndRatios>
+
+    /**
+     * `GET /profiles/{profileId}/companies/{symbol}/price-history`: the cached per-day prices of the profile's default source of the
+     * company's role over the period of the quote TTL; no source is called (ADR-093).
+     */
+    suspend fun getPriceHistory(profileId: ProfileId, symbol: Symbol): ApiResult<PriceHistory>
 
     /**
      * `GET /profiles/{profileId}/companies/{symbol}/dividends`; [source] `null` means the profile's default source of the
