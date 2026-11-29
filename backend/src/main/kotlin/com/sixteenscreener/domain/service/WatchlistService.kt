@@ -42,9 +42,8 @@ class WatchlistService(
         val settings = indicatorSettings.settingsOf(profile)
         val data = dataByRole(rows)
         return rows.map { symbol ->
-            val (quote, ratios) = data.getValue(symbol)
-            val indicators = IndicatorEvaluator.indicators(settings, ratios.data, quote.data?.quote?.price)
-            WatchlistMarketData(symbol, quote, ratios, indicators)
+            val (quote, ratios, aggregated) = data.getValue(symbol)
+            WatchlistMarketData(symbol, quote, ratios, IndicatorEvaluator.indicatorsOf(settings, aggregated.indicatorValues))
         }
     }
 

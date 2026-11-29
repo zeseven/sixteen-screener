@@ -4,14 +4,17 @@ import com.sixteenscreener.domain.model.BalanceSheet
 import com.sixteenscreener.domain.model.CacheEntries
 import com.sixteenscreener.domain.model.CacheEntry
 import com.sixteenscreener.domain.model.CacheKey
+import com.sixteenscreener.domain.model.Capability
 import com.sixteenscreener.domain.model.CompanyProfile
 import com.sixteenscreener.domain.model.CompanyProfileData
 import com.sixteenscreener.domain.model.DataStatus
 import com.sixteenscreener.domain.model.DataType
 import com.sixteenscreener.domain.model.Dividends
 import com.sixteenscreener.domain.model.DividendsData
+import com.sixteenscreener.domain.model.InvalidInputException
 import com.sixteenscreener.domain.model.ListedSymbol
 import com.sixteenscreener.domain.model.PriceAndRatios
+import com.sixteenscreener.domain.model.PriceAndRatiosPart
 import com.sixteenscreener.domain.model.Profile
 import com.sixteenscreener.domain.model.ProfileId
 import com.sixteenscreener.domain.model.Quote
@@ -75,22 +78,53 @@ class CompanyDataService(
         source: SourceId?,
         trigger: RequestTrigger,
     ): PriceAndRatios {
+        if (source == SourceCatalog.AGGREGATED) return aggregatedPriceAndRatios(profileId, symbol, trigger)
         val target = target(profileId, symbol, source)
-        val quoteKey = CacheKey(target.source, symbol, DataType.QUOTE)
-        val ratiosKey = CacheKey(target.source, symbol, DataType.RATIOS)
-        val cached = cache.getAll(listOf(quoteKey, ratiosKey))
+        val keys = MarketDataKeys(target.source, symbol)
+        val loaded = loadPriceAndRatios(keys, target.listing, trigger, cache.getAll(listOf(keys.quote, keys.ratios)))
+        val settings = indicatorSettings.settingsOf(target.profile)
+        return loaded.copy(
+            indicators = IndicatorEvaluator.indicators(settings, loaded.ratios.data, loaded.quote.data?.quote?.price),
+        )
+    }
+
+    private suspend fun aggregatedPriceAndRatios(profileId: ProfileId, symbol: Symbol, trigger: RequestTrigger): PriceAndRatios {
+        val target = target(profileId, symbol, requested = null)
+        val sources = aggregationSources(symbol, target.source, PRICE_AND_RATIOS, trigger)
+        val primaryKeys = MarketDataKeys(target.source, symbol)
+        val secondaryKeys = sources.secondaries.map { MarketDataKeys(it, symbol) }
+        val cached = cache.getAll(
+            (listOf(primaryKeys.quote, primaryKeys.ratios) + primaryKeys.cacheKeys + secondaryKeys.flatMap { it.cacheKeys }).distinct(),
+        )
+        val primary = loadPriceAndRatios(primaryKeys, target.listing, trigger, cached)
+        val refreshed = sources.refreshed?.let { MarketDataKeys(it, symbol) }
+            ?.let { it.source to loadPriceAndRatios(it, target.listing, RequestTrigger.MANUAL, cached) }
+        val parts = listOf(primaryKeys.part(cached, primary.quote, primary.ratios.data)) +
+            secondaryKeys.map { keys ->
+                refreshed?.takeIf { it.first == keys.source }?.second
+                    ?.let { keys.part(cached, it.quote, it.ratios.data) }
+                    ?: keys.part(cached)
+            }
+        val aggregated = DataAggregator.priceAndRatios(parts)
+        val settings = indicatorSettings.settingsOf(target.profile)
+        return primary.copy(indicators = IndicatorEvaluator.indicatorsOf(settings, aggregated.indicatorValues), aggregated = aggregated)
+    }
+
+    private suspend fun loadPriceAndRatios(
+        keys: MarketDataKeys,
+        listing: ListedSymbol,
+        trigger: RequestTrigger,
+        cached: CacheEntries,
+    ): PriceAndRatios {
         val loaded = loadDetailed(
-            target.source,
+            keys.source,
             trigger,
             listOf(
-                detailedPlan(quoteKey, cached[quoteKey], trigger) { quoteFetch(quoteKey, it, target.listing) },
-                detailedPlan(ratiosKey, cached[ratiosKey], trigger) { ratiosFetch(ratiosKey, it) },
+                detailedPlan(keys.quote, cached[keys.quote], trigger) { quoteFetch(keys.quote, it, listing) },
+                detailedPlan(keys.ratios, cached[keys.ratios], trigger) { ratiosFetch(keys.ratios, it) },
             ),
         )
-        val quote = loaded[quoteKey]
-        val ratios = loaded[ratiosKey]
-        val settings = indicatorSettings.settingsOf(target.profile)
-        return PriceAndRatios(quote, ratios, IndicatorEvaluator.indicators(settings, ratios.data, quote.data?.quote?.price))
+        return PriceAndRatios(loaded[keys.quote], loaded[keys.ratios])
     }
 
     override suspend fun dividends(
@@ -99,6 +133,7 @@ class CompanyDataService(
         source: SourceId?,
         trigger: RequestTrigger,
     ): DividendsData {
+        rejectAggregated(source, "dividends")
         val target = target(profileId, symbol, source)
         val key = CacheKey(target.source, symbol, DataType.DIVIDENDS)
         val quoteKey = CacheKey(target.source, symbol, DataType.QUOTE)
@@ -116,6 +151,7 @@ class CompanyDataService(
         source: SourceId?,
         trigger: RequestTrigger,
     ): SourceData<BalanceSheet> {
+        rejectAggregated(source, "balance sheets")
         val target = target(profileId, symbol, source)
         val key = CacheKey(target.source, symbol, DataType.BALANCE_SHEET)
         val cached = if (supports(key)) cache.get(key) else null
@@ -128,13 +164,47 @@ class CompanyDataService(
         source: SourceId?,
         trigger: RequestTrigger,
     ): CompanyProfileData {
+        if (source == SourceCatalog.AGGREGATED) return aggregatedCompanyProfile(profileId, symbol, trigger)
         val target = target(profileId, symbol, source)
         val key = CacheKey(target.source, symbol, DataType.COMPANY_PROFILE)
         val cached = if (supports(key)) cache.get(key) else null
+        return companyProfileData(target, loadCompanyProfile(target, key, cached, trigger))
+    }
+
+    private suspend fun aggregatedCompanyProfile(profileId: ProfileId, symbol: Symbol, trigger: RequestTrigger): CompanyProfileData {
+        val target = target(profileId, symbol, requested = null)
+        val sources = aggregationSources(symbol, target.source, setOf(Capability.COMPANY_PROFILE), trigger)
+        val keyOf = { source: SourceId -> CacheKey(source, symbol, DataType.COMPANY_PROFILE) }
+        val primaryKey = keyOf(target.source)
+        val cached = cache.getAll((listOf(primaryKey) + sources.secondaries.map(keyOf)).filter(::supports))
+        val primary = loadCompanyProfile(target, primaryKey, cached[primaryKey], trigger)
+        val refreshed = sources.refreshed?.let(keyOf)?.let { loadCompanyProfile(target, it, cached[it], RequestTrigger.MANUAL) }
+        val secondaries = sources.secondaries.mapNotNull { secondary ->
+            val profile = if (secondary == refreshed?.source) refreshed.data else cached[keyOf(secondary)]?.data
+            profile?.let { secondary to it }
+        }
+        val aggregated = DataAggregator.companyProfile(primary.data, secondaries)
+        return companyProfileData(target, primary).copy(
+            profile = primary.copy(data = aggregated.profile),
+            fieldSources = aggregated.fieldSources,
+        )
+    }
+
+    private suspend fun loadCompanyProfile(
+        target: Target,
+        key: CacheKey<CompanyProfile>,
+        cached: CacheEntry<CompanyProfile>?,
+        trigger: RequestTrigger,
+    ): SourceData<CompanyProfile> {
         val plan = detailedPlan(key, cached, trigger) { profileFetch(key, it) }
         val profile = loadDetailed(key.source, trigger, listOf(plan))[key]
         val fetched = profile.data?.takeIf { plan is Fetch<*, *> && profile.status == DataStatus.FRESH }
-        if (fetched != null) watchlistCompanies.profileFetched(target.profile, key.source, symbol, fetched)
+        if (fetched != null) watchlistCompanies.profileFetched(target.profile, key.source, key.symbol, fetched)
+        return profile
+    }
+
+    private fun companyProfileData(target: Target, profile: SourceData<CompanyProfile>): CompanyProfileData {
+        val symbol = target.listing.symbol
         val identity = identities.identify(
             symbol = symbol,
             listing = target.lookup.listing,
@@ -151,6 +221,51 @@ class CompanyDataService(
         )
     }
 
+    private fun rejectAggregated(source: SourceId?, data: String) {
+        if (source == SourceCatalog.AGGREGATED) throw InvalidInputException("Aggregated data is not available for $data")
+    }
+
+    /**
+     * Sources of aggregated data needing [capabilities] (ADR-091): the secondary sources, and for a manual request the
+     * source refreshed instead of the [primary] one when [primary] is not the first option of the tab. An `AUTO` request
+     * warms that source up for a later manual refresh (ADR-088).
+     */
+    private fun aggregationSources(
+        symbol: Symbol,
+        primary: SourceId,
+        capabilities: Set<Capability>,
+        trigger: RequestTrigger,
+    ): AggregationSources {
+        val role = SourceRole.of(symbol)
+        val secondaries = catalog.secondarySources(role, capabilities)
+        val firstSecondaryOption = catalog.options(role, capabilities).firstOrNull()?.takeIf { it != primary && it in secondaries }
+        if (trigger == RequestTrigger.AUTO) firstSecondaryOption?.let { warmUps[it]?.warmUp() }
+        return AggregationSources(secondaries, firstSecondaryOption.takeIf { trigger == RequestTrigger.MANUAL })
+    }
+
+    private data class AggregationSources(val secondaries: List<SourceId>, val refreshed: SourceId?)
+
+    /** Cache keys of the quote, ratios and, for [SourceCatalog.DIVIDEND_YIELD_SOURCE], dividends of one source. */
+    private inner class MarketDataKeys(val source: SourceId, symbol: Symbol) {
+        val quote = CacheKey(source, symbol, DataType.QUOTE)
+        val ratios = CacheKey(source, symbol, DataType.RATIOS)
+        private val dividends = CacheKey(source, symbol, DataType.DIVIDENDS).takeIf { source == SourceCatalog.DIVIDEND_YIELD_SOURCE }
+
+        /** Keys of the data the source provides for the symbol. */
+        val cacheKeys: List<CacheKey<*>> get() = listOfNotNull(quote, ratios, dividends).filter(::supports)
+
+        fun part(
+            cached: CacheEntries,
+            quoteData: SourceData<QuoteRecord>? = cached[quote]?.let { fromCache(quote, it) },
+            ratiosData: Ratios? = cached[ratios]?.data,
+        ): PriceAndRatiosPart {
+            val price = quoteData?.data?.quote
+            val dividendYield = dividends?.let { cached[it]?.data }
+                ?.let { data -> price?.let { data.trailingYield(it, LocalDate.ofInstant(clock.now(), ZoneOffset.UTC)) } }
+            return PriceAndRatiosPart(source, quoteData, DataAggregator.withDividendYield(ratiosData, dividendYield))
+        }
+    }
+
     suspend fun unexpiredCompanyProfile(source: SourceId, symbol: Symbol): SourceData<CompanyProfile> {
         val key = CacheKey(source, symbol, DataType.COMPANY_PROFILE)
         val cached = if (supports(key)) cache.get(key) else null
@@ -163,18 +278,29 @@ class CompanyDataService(
         lookups: Map<Symbol, SymbolLookup>,
     ): Map<Symbol, WatchlistSourceData> {
         if (symbols.isEmpty()) return emptyMap()
-        val quoteKeys = symbols.associateWith { CacheKey(source, it, DataType.QUOTE) }
-        val ratiosKeys = symbols.associateWith { CacheKey(source, it, DataType.RATIOS) }
-        val cached = cache.getAll(quoteKeys.values + ratiosKeys.values)
+        val primaryKeys = symbols.associateWith { MarketDataKeys(source, it) }
+        val secondaryKeys = symbols.associateWith { symbol ->
+            catalog.secondarySources(SourceRole.of(symbol), PRICE_AND_RATIOS).filter { it != source }.map { MarketDataKeys(it, symbol) }
+        }
+        val cached = cache.getAll(
+            primaryKeys.values.flatMap { listOf(it.quote, it.ratios) + it.cacheKeys }.distinct() +
+                secondaryKeys.values.flatten().flatMap { it.cacheKeys },
+        )
         val listingOf = { symbol: Symbol -> listingOf(symbol, lookups[symbol] ?: SymbolLookup.Unavailable) }
         val quotePlans = symbols.map { symbol ->
-            quoteKeys.getValue(symbol).let { watchlistQuotePlan(it, listingOf(symbol), cached[it]) }
+            primaryKeys.getValue(symbol).quote.let { watchlistQuotePlan(it, listingOf(symbol), cached[it]) }
         }
         val ratiosPlans = symbols.map { symbol ->
-            ratiosKeys.getValue(symbol).let { watchlistRatiosPlan(it, listingOf(symbol), cached[it]) }
+            primaryKeys.getValue(symbol).ratios.let { watchlistRatiosPlan(it, listingOf(symbol), cached[it]) }
         }
         val loaded = load(source, oldestFirst(quotePlans) + oldestFirst(ratiosPlans))
-        return symbols.associateWith { WatchlistSourceData(loaded[quoteKeys.getValue(it)], loaded[ratiosKeys.getValue(it)]) }
+        return symbols.associateWith { symbol ->
+            val keys = primaryKeys.getValue(symbol)
+            val quote = loaded[keys.quote]
+            val ratios = loaded[keys.ratios]
+            val parts = listOf(keys.part(cached, quote, ratios.data)) + secondaryKeys.getValue(symbol).map { it.part(cached) }
+            WatchlistSourceData(quote, ratios, DataAggregator.priceAndRatios(parts))
+        }
     }
 
     private data class Target(
@@ -404,6 +530,8 @@ class CompanyDataService(
 
     private companion object {
         const val DEFAULT_MAX_CONCURRENT_CALLS = 5
+
+        val PRICE_AND_RATIOS: Set<Capability> = setOf(Capability.QUOTE, Capability.RATIOS)
 
         private val logger = LoggerFactory.getLogger(CompanyDataService::class.java)
 

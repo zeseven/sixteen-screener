@@ -170,22 +170,29 @@ class SourceCatalogTest : FunSpec({
         )
 
         test("the fixed aggregation order regardless of the configuration order, without the default source") {
-            aggregating.secondarySources(SourceRole.US, Capability.QUOTE) shouldBe listOf(fmp, TIINGO, alphaVantage, yahoo)
-            aggregating.secondarySources(SourceRole.INTERNATIONAL, Capability.QUOTE) shouldBe listOf(TIINGO, alphaVantage, yahoo)
+            aggregating.secondarySources(SourceRole.US, setOf(Capability.QUOTE)) shouldBe listOf(fmp, TIINGO, alphaVantage, yahoo)
+            aggregating.secondarySources(SourceRole.INTERNATIONAL, setOf(Capability.QUOTE)) shouldBe listOf(TIINGO, alphaVantage, yahoo)
         }
 
         test("only sources serving the role and providing the data") {
-            aggregating.secondarySources(SourceRole.INTERNATIONAL, Capability.RATIOS) shouldBe listOf(alphaVantage, yahoo)
-            aggregating.secondarySources(SourceRole.US, Capability.DIVIDENDS) shouldBe emptyList()
+            aggregating.secondarySources(SourceRole.INTERNATIONAL, setOf(Capability.RATIOS)) shouldBe listOf(alphaVantage, yahoo)
+            aggregating.secondarySources(SourceRole.US, setOf(Capability.DIVIDENDS)) shouldBe emptyList()
+        }
+
+        test("sources providing any of the capabilities") {
+            aggregating.secondarySources(SourceRole.INTERNATIONAL, setOf(Capability.QUOTE, Capability.DIVIDENDS)) shouldBe
+                listOf(TIINGO, alphaVantage, yahoo)
+            aggregating.secondarySources(SourceRole.US, setOf(Capability.RATIOS, Capability.DIVIDENDS)) shouldBe
+                listOf(fmp, alphaVantage, yahoo)
         }
 
         test("SEC EDGAR and logo sources are never secondary sources") {
-            aggregating.secondarySources(SourceRole.US, Capability.BALANCE_SHEET) shouldBe emptyList()
-            aggregating.secondarySources(SourceRole.US, Capability.LOGO) shouldBe emptyList()
+            aggregating.secondarySources(SourceRole.US, setOf(Capability.BALANCE_SHEET)) shouldBe emptyList()
+            aggregating.secondarySources(SourceRole.US, setOf(Capability.LOGO)) shouldBe emptyList()
         }
 
         test("unconfigured sources of the aggregation order are skipped") {
-            catalog.secondarySources(SourceRole.US, Capability.QUOTE) shouldBe listOf(TIINGO)
+            catalog.secondarySources(SourceRole.US, setOf(Capability.QUOTE)) shouldBe listOf(TIINGO)
         }
     }
 })

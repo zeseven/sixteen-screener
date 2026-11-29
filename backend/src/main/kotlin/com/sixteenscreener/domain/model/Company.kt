@@ -44,10 +44,13 @@ data class WatchlistItem(
  *
  * @property quote latest quote with its status
  * @property ratios ratios with their status
+ * @property aggregated quote and ratios aggregated with the cached data of secondary sources (ADR-091), the source of
+ * the indicators
  */
 data class WatchlistSourceData(
     val quote: SourceData<QuoteRecord>,
     val ratios: SourceData<Ratios>,
+    val aggregated: AggregatedPriceAndRatios,
 )
 
 /**
@@ -55,8 +58,8 @@ data class WatchlistSourceData(
  *
  * @property symbol canonical symbol
  * @property quote latest quote with its status; its status is the status of the row
- * @property ratios ratios the indicators are calculated from, with their status
- * @property indicators indicators in display order (ADR-073)
+ * @property ratios ratios of the default source with their status
+ * @property indicators indicators in display order (ADR-073), calculated from aggregated data (ADR-091)
  */
 data class WatchlistMarketData(
     val symbol: Symbol,
@@ -78,11 +81,15 @@ data class WatchlistMarketData(
  * @property quote latest quote
  * @property ratios price and financial ratios
  * @property indicators indicators of the profile's settings in display order (ADR-073)
+ * @property aggregated quote and ratios aggregated with the cached data of secondary sources for aggregated data
+ * (ADR-091), shown instead of [quote] and [ratios]; null for data of one source. [quote] and [ratios] are then those of
+ * the primary source and make the status.
  */
 data class PriceAndRatios(
     val quote: SourceData<QuoteRecord>,
     val ratios: SourceData<Ratios>,
     val indicators: List<Indicator> = emptyList(),
+    val aggregated: AggregatedPriceAndRatios? = null,
 ) {
     /** Source of both parts. */
     val source: SourceId get() = quote.source
@@ -122,10 +129,14 @@ data class PriceAndRatios(
  * @property homeExchange true when the company is a stock and its exchange is a main venue in the country of the
  * company profile; false without a profile country or on an exchange missing from the static exchange table
  * @property tags profile tags of the company stored with the watchlist entry; empty outside the watchlist (ADR-061)
+ * @property fieldSources for aggregated data, the secondary source of each profile field taken from a secondary source
+ * (ADR-091); [profile] then carries the status of the primary source with the aggregated profile. Empty for data of one
+ * source.
  */
 data class CompanyProfileData(
     val identity: CompanyIdentity,
     val profile: SourceData<CompanyProfile>,
     val homeExchange: Boolean,
     val tags: List<Tag>,
+    val fieldSources: Map<CompanyProfileField, SourceId> = emptyMap(),
 )

@@ -30,6 +30,13 @@ import com.sixteenscreener.domain.model.Symbol
  * All operations throw [com.sixteenscreener.domain.model.ResourceNotFoundException] for an unknown profile, an unknown
  * symbol (neither in the exchange directory nor on a not covered exchange of the static exchange table) or an unknown
  * source. When `source` is null, the profile's default source of the company's role is used.
+ *
+ * [com.sixteenscreener.domain.service.SourceCatalog.AGGREGATED] as `source` asks for aggregated data (ADR-091), accepted
+ * by [priceAndRatios] and [companyProfile] only; the other operations throw
+ * [com.sixteenscreener.domain.model.InvalidInputException] for it. The default source is loaded as when requested alone
+ * and its status is returned; the fields it has no value for are taken from the cached data of the secondary sources of
+ * the role, which are never called. A `MANUAL` request also refreshes the tab's first source option when it is not the
+ * default source.
  */
 interface CompanyDataUseCase {
     /**

@@ -50,12 +50,13 @@ class SourceCatalog(
     }
 
     /**
-     * Secondary sources of aggregated data needing [capability] for [role] (ADR-091): the sources of [AGGREGATION_ORDER]
-     * that are configured, serve [role] and provide [capability], without the role's default source.
+     * Secondary sources of aggregated data needing any of [capabilities] for [role] (ADR-091): the sources of
+     * [AGGREGATION_ORDER] that are configured, serve [role] and provide one of [capabilities], without the role's default
+     * source.
      */
-    fun secondarySources(role: SourceRole, capability: Capability): List<SourceId> {
+    fun secondarySources(role: SourceRole, capabilities: Set<Capability>): List<SourceId> {
         val default = defaultSourceOf(role)
-        return AGGREGATION_ORDER.filter { it != default && provides(it, role, capability) }
+        return AGGREGATION_ORDER.filter { source -> source != default && capabilities.any { provides(source, role, it) } }
     }
 
     fun selectSource(requested: SourceId?, role: SourceRole): SourceId =
