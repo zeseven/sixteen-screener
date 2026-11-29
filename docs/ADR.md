@@ -986,3 +986,16 @@ The static exchange table (ADR-062) gets an ISO 3166-1 alpha-2 country and a mai
 - The header, the identity fields of the profile and the watchlist sector stay on the default source.
 
 **Consequences:** Indicators of European companies appear once their Yahoo data has been loaded manually, and stay until it expires (30 days for ratios), even when stale. Indicators may combine ratios of different sources with slightly different definitions (TTM or annual). The automatic fallback excluded by ADR-088 is allowed for cached data only; no source is called because of aggregation. Each watchlist market data request reads more cache documents (quote and ratios of every secondary source, EODHD dividends) in the same Firestore read.
+
+## ADR-092: Watchlist sector and home exchange mark from secondary sources
+
+**Date:** 2026-11-29
+**Status:** Accepted
+
+**Context:** The sector fallback of ADR-090 was limited to Yahoo Finance, and a default source profile without a sector cleared a sector stored from Yahoo. The home exchange mark used only the default source's country (ADR-091), so international companies, whose default source has no profiles, never got the mark, although a company's country is the same in every source.
+
+**Decision:**
+- A profile fetched by the detailed screen from any secondary source of the company's role (a manual refresh, also through the `aggregated` option) sets the watchlist sector of the requesting profile when the entry has none. A default source profile overwrites the sector only when it has one.
+- The home exchange mark of every profile response is decided from the first known country among the requested source, the default source and the cached profiles of the secondary sources in the aggregation order.
+
+**Consequences:** Sectors stored from a secondary source survive default source profiles without a sector. Each profile request reads the cached profiles of the secondary sources (in the same Firestore read) to find a country. The name and security type of the header still come from the default source only.

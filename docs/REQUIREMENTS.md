@@ -37,7 +37,7 @@ https://logoapi.sh/ticker/AAPL.svg
 There are 4 tabs on the main screen of the app:
 - Watchlist. Displays selected companies. The user can add a stock and remove any existing one.
 Contains filters (drop-down controls): Market (USA/EU/all), sector (finances/technology/etc), user tags (each shown with its icon and text, the text shortened to fit).
-The sector of a company is taken from the company profile of the default source. When a company has no sector yet and its profile is refreshed from Yahoo Finance on the detailed screen, the Yahoo Finance sector is used until the default source provides one.
+The sector of a company is taken from the company profile of the default source. When a company has no sector yet and its profile is refreshed from another source on the detailed screen (e.g. Yahoo Finance, also through the 'aggregated' option), the sector of that source is used until the default source provides one.
 - Search. Contains input box for search; searches the profile's default search source by company ticker or first letters from company name.
 Search is triggered when the user stops typing for 500 ms, or at once with the keyboard's search action.
 Companies found displayed as a list of rows without stock price and indicators (logo, ticker with exchange name, company name, flag); any company can be added to the watchlist. Search makes no source requests other than the search itself.
@@ -94,7 +94,7 @@ Sources differ in the data their plans provide, so the default source often lack
 - the value of the default source is used when it has one;
 - otherwise the value from the cached data of the secondary sources, in the fixed order Finnhub, EODHD, FMP, Tiingo, Alpha Vantage, Yahoo Finance; only sources configured for the company's market (US or international) are used;
 - secondary sources are never called for aggregated data: only their cached data is read, whatever its age.
-Aggregated data is used for the watchlist indicators and for the 'aggregated' option of the price and ratio tab and the company profile tab of the detailed screen. The watchlist price, the detailed screen header and the watchlist sector keep coming from the default source only.
+Aggregated data is used for the watchlist indicators and for the 'aggregated' option of the price and ratio tab and the company profile tab of the detailed screen. The watchlist price and the company name and security type in the detailed screen header keep coming from the default source only. The home exchange mark uses the company's country from the default source, and when it has none, from the cached data of a secondary source: a country is the same for any source.
 
 ## Users and profiles
 This app has a limited amount of users (friends and family). It is not designed for commercial use nor for a high load.

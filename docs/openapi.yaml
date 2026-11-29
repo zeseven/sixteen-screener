@@ -1257,7 +1257,9 @@ components:
           type: boolean
           description: |
             Whether the exchange is the company's home exchange: the security is a stock, the exchange is a main venue and
-            its country equals the company's country (ADR-079). False when the country is unknown.
+            its country equals the company's country (ADR-079). The company's country is the first one among the
+            requested source's profile, the default source's profile and the cached profiles of the secondary sources
+            in the aggregation order (ADR-092), whatever `source` is. False when no source knows the country.
         country:
           type: string
           nullable: true
