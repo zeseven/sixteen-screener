@@ -1,7 +1,9 @@
 package com.sixteenscreener.domain.service
 
+import com.sixteenscreener.domain.model.Capability
 import com.sixteenscreener.domain.model.CompanyProfile
 import com.sixteenscreener.domain.model.DataStatus
+import com.sixteenscreener.domain.model.DefaultSources
 import com.sixteenscreener.domain.model.Profile
 import com.sixteenscreener.domain.model.ProfileId
 import com.sixteenscreener.domain.model.ProfileName
@@ -9,6 +11,7 @@ import com.sixteenscreener.domain.model.RequestTrigger
 import com.sixteenscreener.domain.model.SourceCallOutcome
 import com.sixteenscreener.domain.model.SourceId
 import com.sixteenscreener.domain.model.SourceResult
+import com.sixteenscreener.domain.model.SourceRole
 import com.sixteenscreener.domain.model.Symbol
 import com.sixteenscreener.domain.model.Tag
 import com.sixteenscreener.domain.model.WatchlistEntry
@@ -190,13 +193,25 @@ class WatchlistCompanySyncTest : FunSpec({
         f.data.profiles.companyUpdates shouldBe 0
     }
 
-    test("source without a sector clears the stored sector") {
-        val f = CompanyFixture(apple(sector = "Old"))
+    context("default source profile without a sector keeps the stored sector") {
+        withData(nameFn = { "sector = ${it?.let { s -> "'$s'" }}" }, null, "", "   ") { sector ->
+            val f = CompanyFixture(apple(sector = "Old", name = "AAPL"))
+            f.data.profileFromSource("AAPL", sampleProfile(name = "Apple Inc", sector = sector))
+
+            f.companyProfile()
+
+            f.watchlist() shouldContainExactly listOf(apple(sector = "Old", name = "Apple Inc"))
+        }
+    }
+
+    test("default source profile without a sector leaves an entry without one unchanged") {
+        val f = CompanyFixture(apple())
         f.data.profileFromSource("AAPL", sampleProfile(sector = null))
 
         f.companyProfile()
 
         f.watchlist() shouldContainExactly listOf(apple())
+        f.data.profiles.companyUpdates shouldBe 0
     }
 
     test("failed update still returns the fetched profile") {
@@ -206,6 +221,88 @@ class WatchlistCompanySyncTest : FunSpec({
 
         f.companyProfile().profile.data?.sector shouldBe "Technology"
         f.watchlist() shouldContainExactly listOf(apple(sector = "Old"))
+    }
+
+    context("secondary source profile") {
+        val tiingo = SourceId.of("tiingo")
+        fun syncWithTiingo(f: CompanyFixture) = WatchlistCompanySync(
+            f.data.profiles,
+            SourceCatalog(
+                defaultSources = DefaultSources(search = FINNHUB, us = FINNHUB, international = EODHD),
+                capabilitiesBySource = mapOf(
+                    FINNHUB to ALL_MARKET_DATA,
+                    EODHD to EODHD_CAPABILITIES,
+                    tiingo to setOf(Capability.QUOTE, Capability.COMPANY_PROFILE),
+                ),
+                rolesBySource = mapOf(
+                    FINNHUB to setOf(SourceRole.SEARCH, SourceRole.US),
+                    EODHD to setOf(SourceRole.INTERNATIONAL),
+                    tiingo to setOf(SourceRole.US),
+                ),
+            ),
+            f.data.clock,
+        )
+
+        test("any secondary source of the role sets a missing sector and keeps the name") {
+            val f = CompanyFixture(apple(name = "Stored name"))
+            val profile = f.data.profiles.findById(f.data.profile.id)!!
+
+            syncWithTiingo(f).profileFetched(profile, tiingo, AAPL, sampleProfile(name = "Apple", sector = "Technology"))
+
+            f.watchlist() shouldContainExactly listOf(apple(sector = "Technology", name = "Stored name"))
+        }
+
+        test("a secondary source never replaces an existing sector") {
+            val f = CompanyFixture(apple(sector = "Old"))
+            val profile = f.data.profiles.findById(f.data.profile.id)!!
+
+            syncWithTiingo(f).profileFetched(profile, tiingo, AAPL, sampleProfile(sector = "Technology"))
+
+            f.watchlist() shouldContainExactly listOf(apple(sector = "Old"))
+            f.data.profiles.companyUpdates shouldBe 0
+        }
+
+        test("a source configured for another role is ignored") {
+            val f = CompanyFixture(watchlistEntry("SAP.DE", name = "SAP"))
+            val profile = f.data.profiles.findById(f.data.profile.id)!!
+
+            syncWithTiingo(f).profileFetched(profile, tiingo, Symbol.of("SAP.DE"), sampleProfile(sector = "Technology"))
+
+            f.watchlist() shouldContainExactly listOf(watchlistEntry("SAP.DE", name = "SAP"))
+        }
+
+        test("a source that is not configured is ignored") {
+            val f = CompanyFixture(apple())
+            val profile = f.data.profiles.findById(f.data.profile.id)!!
+
+            f.data.watchlistCompanies.profileFetched(profile, SourceId.of("fmp"), AAPL, sampleProfile(sector = "Technology"))
+
+            f.watchlist() shouldContainExactly listOf(apple())
+            f.data.profiles.companyUpdates shouldBe 0
+        }
+
+        test("a manual refresh of the aggregated profile sets the sector from the refreshed first option") {
+            val sap = Symbol.of("SAP.DE")
+            val f = CompanyFixture(watchlistEntry("SAP.DE", name = "SAP"))
+            f.data.listed(listing("SAP.DE", mic = "XETR", currency = "EUR"))
+            f.yahooProfile(sap, sampleProfile(name = "SAP SE", sector = "Technology"))
+
+            f.data.service.companyProfile(f.data.profile.id, sap, SourceCatalog.AGGREGATED, RequestTrigger.MANUAL)
+
+            f.data.yahoo.calls shouldContainExactly listOf("profile:SAP.DE")
+            f.watchlist() shouldContainExactly listOf(watchlistEntry("SAP.DE", sector = "Technology", name = "SAP"))
+        }
+
+        test("a sector set from a secondary source survives a default source profile without a sector") {
+            val f = CompanyFixture(apple(name = "AAPL"))
+            f.yahooProfile(profile = sampleProfile(sector = "Technology"))
+            f.yahooRefresh()
+            f.data.profileFromSource("AAPL", sampleProfile(name = "Apple Inc", sector = null))
+
+            f.companyProfile()
+
+            f.watchlist() shouldContainExactly listOf(apple(sector = "Technology", name = "Apple Inc"))
+        }
     }
 
     context("Yahoo Finance profile") {
@@ -328,7 +425,7 @@ class WatchlistCompanySyncTest : FunSpec({
             f.watchlist() shouldContainExactly listOf(apple(sector = "Information Technology", name = "Apple Inc"))
         }
 
-        test("a missing sector is not filled from a source that is neither the default source nor Yahoo") {
+        test("a missing sector is not filled from a source not configured for the company's role") {
             val f = CompanyFixture(apple())
             val profile = f.data.profiles.findById(f.data.profile.id)!!
 

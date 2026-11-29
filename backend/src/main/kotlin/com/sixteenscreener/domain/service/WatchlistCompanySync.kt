@@ -1,5 +1,6 @@
 package com.sixteenscreener.domain.service
 
+import com.sixteenscreener.domain.model.Capability
 import com.sixteenscreener.domain.model.CompanyProfile
 import com.sixteenscreener.domain.model.Profile
 import com.sixteenscreener.domain.model.SourceId
@@ -19,9 +20,10 @@ class WatchlistCompanySync(
 
     suspend fun profileFetched(profile: Profile, source: SourceId, symbol: Symbol, companyProfile: CompanyProfile) {
         val entry = profile.watchlistEntry(symbol) ?: return
+        val role = SourceRole.of(symbol)
         val update = when (source) {
-            catalog.defaultSourceOf(SourceRole.of(symbol)) -> defaultSourceUpdate(entry, companyProfile)
-            SourceCatalog.SECTOR_FALLBACK_SOURCE -> fallbackSectorUpdate(entry, companyProfile)
+            catalog.defaultSourceOf(role) -> defaultSourceUpdate(entry, companyProfile)
+            in catalog.secondarySources(role, setOf(Capability.COMPANY_PROFILE)) -> secondarySectorUpdate(entry, companyProfile)
             else -> null
         } ?: return
         try {
@@ -35,10 +37,11 @@ class WatchlistCompanySync(
 
     private fun defaultSourceUpdate(entry: WatchlistEntry, companyProfile: CompanyProfile): CompanyUpdate? {
         val name = companyProfile.name?.takeIf { it.isNotBlank() } ?: entry.name
-        return CompanyUpdate(name, companyProfile.sector).takeUnless { it.name == entry.name && it.sector == entry.sector }
+        val sector = companyProfile.sector?.takeIf { it.isNotBlank() } ?: entry.sector
+        return CompanyUpdate(name, sector).takeUnless { it.name == entry.name && it.sector == entry.sector }
     }
 
-    private fun fallbackSectorUpdate(entry: WatchlistEntry, companyProfile: CompanyProfile): CompanyUpdate? {
+    private fun secondarySectorUpdate(entry: WatchlistEntry, companyProfile: CompanyProfile): CompanyUpdate? {
         if (entry.sector != null) return null
         val sector = companyProfile.sector?.takeIf { it.isNotBlank() } ?: return null
         return CompanyUpdate(entry.name, sector)

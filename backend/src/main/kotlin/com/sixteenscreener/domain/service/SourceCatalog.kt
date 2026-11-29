@@ -79,8 +79,5 @@ class SourceCatalog(
 
         /** Source whose trailing dividend yield counts as its dividend yield ratio in aggregated data (ADR-091). */
         val DIVIDEND_YIELD_SOURCE: SourceId = SourceId.of("eodhd")
-
-        /** Source whose company profile sets the watchlist sector of a company that has none (ADR-090). */
-        val SECTOR_FALLBACK_SOURCE: SourceId = SourceId.of("yahoo")
     }
 }
