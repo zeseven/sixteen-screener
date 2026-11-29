@@ -181,6 +181,17 @@ Implemented together with the source dropdown of the detailed screen (see Detail
 - [x] Detailed screen: ratios colored by their indicator level; `, %` appended to names of percent ratios
 - [x] Indicator settings page opened from the settings screen: ratios grouped by category, a checkbox and an interval bar per ratio (draggable thresholds, tap to change an interval color, long press for an exact value)
 
+### Aggregated data
+- [ ] Aggregation of one company's data: each field (price, ratio, profile field) taken from the default source of the company's role, and when its value is missing there, from the cached data of the secondary sources in the fixed order Finnhub > EODHD > FMP > Tiingo > Alpha Vantage > Yahoo Finance (sources added in RC join in this order); only sources configured for the company's role; secondary sources are never called, their cached data of any age is used; a field is empty only when no source has a cached value for it
+- [ ] EODHD dividend yield (last 12 months of cached dividends and the cached EODHD quote, as on the dividends tab) used as its Dividend yield ratio for aggregation
+- [ ] P/E calculated as price / EPS (negative EPS) only from the price and EPS of one source: the P/E of a source is its returned P/E, otherwise its calculated P/E, before the next source is tried
+- [ ] Watchlist indicators calculated from the aggregated ratios (and aggregated price for the calculated P/E); quote, price color, cache indicator and indicator status stay those of the default source; only the default source is refreshed
+- [ ] Detailed screen: 'aggregated' option on the price and ratios tab and the company profile tab, first in the dropdown and selected when the screen opens (`source=aggregated`, returned by the company sources endpoint)
+- [ ] 'aggregated' tab: status, cache indicator and refresh hint of the default source; the refresh button refreshes the source that would be first in the dropdown without 'aggregated' (the default source when it provides the tab's data, otherwise the next option, e.g. Yahoo Finance); indicators calculated from the aggregated ratios as on the watchlist
+- [ ] 'aggregated' tab: fields of the default source shown as today; fields of a secondary source shown with both name and value in a pale color (distinct from the lavender of non-stock names), except values colored by their indicator level, which keep the indicator color
+- [ ] 'aggregated' tab: tapping a field of a secondary source (its name or value) shows the source name (e.g. 'Yahoo Finance') in a tooltip
+- [ ] Detailed screen header and watchlist sector keep coming from the default source's profile (not aggregated)
+
 ### User tags
 - [x] A user tag is an icon and a text, both required: the icon is chosen from a predefined set of 32 icons, the text is a free text of 1 to 100 characters (trimmed)
 - [x] Icon set bundled into the app as vector drawables: Bootstrap Icons, plus chess king, chess queen, poker chip and factory from Tabler Icons (MIT license notices kept with the icons); a tag stores the icon ID, an unknown ID is shown with a fallback icon

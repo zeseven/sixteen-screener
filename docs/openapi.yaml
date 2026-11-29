@@ -306,8 +306,10 @@ paths:
         for the company's role that provide the tab's data (`QUOTE` or `RATIOS` for price and ratios, `DIVIDENDS`,
         `BALANCE_SHEET`, `COMPANY_PROFILE`), plus `sec-edgar` for the balance sheet of US companies.
         Order: the profile's default source of the role first when it provides the tab's data, then the other sources in
-        configuration order; Yahoo Finance is always last. The app selects the first source of each tab when the screen
-        opens. A tab with an empty list has no source for the company. No source is called and no cache is read.
+        configuration order; Yahoo Finance is always last. The price and ratios tab and the profile tab start with the
+        `aggregated` option (beta, ADR-091) when the tab has at least one source. The app selects the first option of
+        each tab when the screen opens. A tab with an empty list has no source for the company. No source is called and
+        no cache is read.
       x-milestone: beta
       responses:
         '200':
@@ -666,6 +668,11 @@ components:
         Source to take data from. Defaults to the profile's default source of the company's role. A source not configured
         for the company's role returns `NOT_SUPPORTED` without a request; `sec-edgar` is accepted for the balance sheet of
         US companies.
+        `aggregated` (beta) is accepted by the price and ratios and the profile endpoints only (`400` elsewhere): each
+        field is taken from the default source, and when it has no value, from the cached data of the other sources
+        configured for the role in the order `finnhub`, `eodhd`, `fmp`, `tiingo`, `alpha-vantage`, `yahoo` (ADR-091).
+        Secondary sources are never called; `meta` describes the default source. With `trigger=MANUAL`, the source that
+        would be the tab's first option without `aggregated` is refreshed before the aggregation.
       schema:
         $ref: '#/components/schemas/SourceId'
     Trigger:
@@ -711,7 +718,8 @@ components:
       type: string
       description: |
         Configured source identifier. Known values: `finnhub`, `sec-edgar`, `logoapi` (alpha); `finnhub-logos`,
-        `eodhd-logos`, `eodhd`, `yahoo` (beta); `fmp`, `tiingo`, `alpha-vantage` (rc).
+        `eodhd-logos`, `eodhd`, `yahoo` (beta); `fmp`, `tiingo`, `alpha-vantage` (rc). `aggregated` (beta) is not a source
+        but the aggregated data option of the detailed screen (`Source` parameter, `SourceOption`).
       pattern: '^[a-z0-9\-]{1,30}$'
       example: finnhub
 
@@ -908,8 +916,8 @@ components:
         indicatorsStatus:
           type: string
           description: |
-            Status of the ratios the indicators are calculated from, as in `SourceDataMeta.status`. Ratios are refreshed
-            when older than 1 day. The app draws the indicators in orange for LIMIT_REACHED and SOURCE_ERROR.
+            Status of the default source's ratios, as in `SourceDataMeta.status`. Ratios are refreshed when older than
+            1 day. The app draws the indicators in orange for LIMIT_REACHED and SOURCE_ERROR.
           enum: [FRESH, CACHED, LIMIT_REACHED, SOURCE_ERROR, NOT_SUPPORTED, NO_DATA, NOT_REQUESTED]
           x-milestone: beta
         quote:
@@ -919,7 +927,10 @@ components:
           description: Null when no quote is available.
         indicators:
           type: array
-          description: Indicators in display order (ADR-073). The row shows the first 3 and `...` when there are more.
+          description: |
+            Indicators in display order (ADR-073), calculated from aggregated data: ratios the default source lacks are
+            taken from the cached data of the other sources of the role (ADR-091). The row shows the first 3 and `...`
+            when there are more.
           items:
             $ref: '#/components/schemas/Indicator'
           x-milestone: beta
@@ -980,7 +991,11 @@ components:
           description: Price compared to the previous cached price. UNCHANGED if equal or the previous price is absent.
           enum: [UP, DOWN, UNCHANGED]
         source:
-          $ref: '#/components/schemas/SourceId'
+          allOf:
+            - $ref: '#/components/schemas/SourceId'
+          description: |
+            Source of the quote. In aggregated data (ADR-091) a quote whose source differs from `meta.source` is taken
+            from the cache of a secondary source; the app shows the price in a pale color and the source name on tap.
 
     RatioCode:
       type: string
@@ -1027,6 +1042,14 @@ components:
           format: double
           nullable: true
           description: Value returned by the source; null when the source doesn't provide it.
+        source:
+          allOf:
+            - $ref: '#/components/schemas/SourceId'
+          nullable: true
+          description: |
+            Secondary source the value is taken from in aggregated data (ADR-091); the app shows the ratio name and value
+            in a pale color and the source name on tap. Null for a value of the default source and in single-source data.
+          x-milestone: beta
 
     IndicatorLevel:
       type: string
@@ -1096,7 +1119,8 @@ components:
           description: |
             Indicators of the profile's settings in display order (ADR-073). The app colors each ratio with the level of
             its indicator. A P/E calculated as price / EPS (when the source has no P/E and the EPS is negative) can make
-            an indicator while the ratio value stays null (ADR-074).
+            an indicator while the ratio value stays null (ADR-074). For `source=aggregated`, calculated from the
+            aggregated quote and ratios (ADR-091).
           items:
             $ref: '#/components/schemas/Indicator'
           x-milestone: beta
@@ -1290,6 +1314,20 @@ components:
             Empty for a company outside the watchlist.
           items:
             $ref: '#/components/schemas/Tag'
+          x-milestone: beta
+        fieldSources:
+          type: object
+          description: |
+            For `source=aggregated` (ADR-091): profile fields taken from a secondary source, by field name (`country`,
+            `currency`, `sector`, `sectorGroup`, `industry`, `ipoDate`, `marketCapitalization`, `sharesOutstanding`,
+            `employees`, `website`, `description`), with the id of that source. Fields of the default source are absent.
+            Empty in single-source data. A profile can be returned with secondary fields while `meta` reports a status
+            without data of the default source (`NOT_SUPPORTED`, `NOT_REQUESTED`, ...).
+          additionalProperties:
+            $ref: '#/components/schemas/SourceId'
+          example:
+            sector: yahoo
+            description: yahoo
           x-milestone: beta
 
     Tag:

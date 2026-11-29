@@ -969,3 +969,20 @@ The static exchange table (ADR-062) gets an ISO 3166-1 alpha-2 country and a mai
 - A Yahoo profile fetched by the detailed screen sets the watchlist sector of the requesting profile only when the entry has none. The default source's profile still overwrites the sector.
 
 **Consequences:** While Yahoo blocks the Cloud Run addresses, at most one call per 15 minutes reaches it. Requests queued in the proxy for more than its timeout fail with `504`. Watchlist sectors may mix the sector names of the default source and Yahoo for companies whose default source has no profile.
+
+## ADR-091: Aggregated data from the cache of secondary sources
+
+**Date:** 2026-11-29
+**Status:** Accepted
+
+**Context:** Watchlist indicators and the detailed screen use one source per role (ADR-083). The default source often lacks values another source has already delivered and cached: EODHD, the international default, provides no ratios and no profiles, so European companies get no indicators even after their Yahoo Finance ratios were loaded on the detailed screen. ADR-088 ruled out an automatic fallback to Yahoo, because Yahoo must not be called automatically.
+
+**Decision:**
+- Aggregated data takes each field (quote, ratio, profile field) from the default source of the company's role, and when it has no value, from the cached data of the other sources configured for the role, in the fixed order Finnhub, EODHD, FMP, Tiingo, Alpha Vantage, Yahoo Finance. Secondary sources are never called; their cached data is used whatever its age.
+- Watchlist indicators are always calculated from aggregated data. The watchlist quote and statuses stay those of the default source.
+- The price and ratios tab and the profile tab of the detailed screen get an `aggregated` option, first in the dropdown and selected on open. Values of secondary sources are marked with their source id; the app shows them in a pale color and tells the source on tap.
+- The P/E is resolved per source (returned, then calculated from the same source's price and EPS) before the next source; EODHD's trailing dividend yield counts as its dividend yield ratio.
+- A manual refresh of an aggregated tab refreshes the source that would otherwise be the tab's first option; other secondary sources are not refreshed.
+- The header, the identity fields of the profile and the watchlist sector stay on the default source.
+
+**Consequences:** Indicators of European companies appear once their Yahoo data has been loaded manually, and stay until it expires (30 days for ratios), even when stale. Indicators may combine ratios of different sources with slightly different definitions (TTM or annual). The automatic fallback excluded by ADR-088 is allowed for cached data only; no source is called because of aggregation. Each watchlist market data request reads more cache documents (quote and ratios of every secondary source, EODHD dividends) in the same Firestore read.
