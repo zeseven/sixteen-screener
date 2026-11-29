@@ -19,9 +19,14 @@ object IndicatorEvaluator {
      * Indicators of [ratios] for [settings] (in settings order), in display order. [price] is the price of a quote of
      * the same source as [ratios], used to calculate a missing P/E; null when there is none.
      */
-    fun indicators(settings: List<IndicatorSetting>, ratios: Ratios?, price: Double?): List<Indicator> {
-        if (ratios == null) return emptyList()
-        val values = valuesForIndicators(ratios, price)
+    fun indicators(settings: List<IndicatorSetting>, ratios: Ratios?, price: Double?): List<Indicator> =
+        ratios?.let { indicatorsOf(settings, valuesForIndicators(it, price)) }.orEmpty()
+
+    /**
+     * Indicators of the ratio [values] (as given by [valuesForIndicators] or by aggregated data) for [settings], in
+     * display order.
+     */
+    fun indicatorsOf(settings: List<IndicatorSetting>, values: Map<RatioCode, Double?>): List<Indicator> {
         val inSettingsOrder = settings
             .filter { it.enabled }
             .mapNotNull { setting -> values[setting.ratioCode]?.let { Indicator(setting.ratioCode, setting.levelOf(it)) } }

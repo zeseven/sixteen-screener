@@ -74,6 +74,23 @@ class IndicatorEvaluatorTest : FunSpec({
     }
 
     context("indicators") {
+        test("indicators of given ratio values, as calculated from aggregated data") {
+            val values = mapOf(RatioCode.PE to 45.0, RatioCode.ROE to 25.0, RatioCode.ROA to null)
+
+            val indicators = IndicatorEvaluator.indicatorsOf(enabledDefaults(RatioCode.PE, RatioCode.ROE, RatioCode.ROA), values)
+
+            indicators shouldBe IndicatorEvaluator.indicators(
+                enabledDefaults(RatioCode.PE, RatioCode.ROE, RatioCode.ROA),
+                Ratios.of(values),
+                price = null,
+            )
+            indicators.map { it.ratioCode } shouldContainExactly listOf(RatioCode.ROE, RatioCode.PE)
+        }
+
+        test("no ratio values make no indicators") {
+            IndicatorEvaluator.indicatorsOf(enabledDefaults(RatioCode.PE), emptyMap()).shouldBeEmpty()
+        }
+
         test("switched on ratios with a value outside the neutral interval make indicators in display order") {
             val ratios = Ratios.of(mapOf(RatioCode.PE to 45.0, RatioCode.ROE to 25.0, RatioCode.ROA to 3.0))
 
