@@ -55,10 +55,10 @@ data class SourceOption(
 /**
  * Source dropdown options of every detailed screen tab of one company, each list in display order (ADR-089).
  *
- * @property priceRatios sources of quotes or ratios
+ * @property priceRatios sources of quotes or ratios, after the aggregated data option (ADR-091) when there is any source
  * @property dividends sources of dividends
  * @property balanceSheet sources of balance sheets
- * @property profile sources of company profiles
+ * @property profile sources of company profiles, after the aggregated data option (ADR-091) when there is any source
  */
 data class CompanySources(
     val priceRatios: List<SourceOption>,

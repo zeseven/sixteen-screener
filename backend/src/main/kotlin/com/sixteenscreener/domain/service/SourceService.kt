@@ -55,12 +55,15 @@ class SourceService(
         val role = SourceRole.of(symbol)
         val options = { capabilities: Set<Capability> -> optionsOf(role, capabilities) }
         return CompanySources(
-            priceRatios = options(setOf(Capability.QUOTE, Capability.RATIOS)),
+            priceRatios = withAggregated(options(setOf(Capability.QUOTE, Capability.RATIOS))),
             dividends = options(setOf(Capability.DIVIDENDS)),
             balanceSheet = options(setOf(Capability.BALANCE_SHEET)),
-            profile = options(setOf(Capability.COMPANY_PROFILE)),
+            profile = withAggregated(options(setOf(Capability.COMPANY_PROFILE))),
         )
     }
+
+    private fun withAggregated(options: List<SourceOption>): List<SourceOption> =
+        if (options.isEmpty()) options else listOf(AGGREGATED_OPTION) + options
 
     private fun optionsOf(role: SourceRole, capabilities: Set<Capability>): List<SourceOption> {
         val default = catalog.defaultSourceOf(role)
@@ -102,5 +105,10 @@ class SourceService(
 
     private companion object {
         private val logger = LoggerFactory.getLogger(SourceService::class.java)
+
+        private val AGGREGATED_OPTION = SourceOption(
+            SourceDescription(SourceCatalog.AGGREGATED, "Aggregated", emptySet(), emptySet(), automaticRequests = true),
+            isDefault = false,
+        )
     }
 }

@@ -95,12 +95,13 @@ class CompanySourcesRoutesTest : FunSpec({
             val body = client.get("/profiles/${saved.id}/companies/AAPL/sources").json()
 
             body.keys shouldBe setOf("priceRatios", "dividends", "balanceSheet", "profile")
-            body.idsOf("priceRatios") shouldContainExactly listOf("finnhub", "tiingo", "yahoo")
+            body.idsOf("priceRatios") shouldContainExactly listOf("aggregated", "finnhub", "tiingo", "yahoo")
             body.idsOf("dividends") shouldContainExactly listOf("tiingo", "yahoo")
             body.idsOf("balanceSheet") shouldContainExactly listOf("finnhub", "sec-edgar", "yahoo")
-            body.idsOf("profile") shouldContainExactly listOf("finnhub", "yahoo")
+            body.idsOf("profile") shouldContainExactly listOf("aggregated", "finnhub", "yahoo")
             body.getValue("priceRatios") shouldBe JsonArray(
                 listOf(
+                    option("aggregated", "Aggregated", isDefault = false, automaticRequests = true),
                     option("finnhub", "Finnhub", isDefault = true, automaticRequests = true),
                     option("tiingo", "Tiingo", isDefault = false, automaticRequests = true),
                     option("yahoo", "Yahoo Finance", isDefault = false, automaticRequests = false),
@@ -115,10 +116,12 @@ class CompanySourcesRoutesTest : FunSpec({
 
             val body = client.get("/profiles/${saved.id}/companies/SAP.DE/sources").json()
 
-            body.idsOf("priceRatios") shouldContainExactly listOf("eodhd", "tiingo", "yahoo")
+            body.idsOf("priceRatios") shouldContainExactly listOf("aggregated", "eodhd", "tiingo", "yahoo")
             body.idsOf("dividends") shouldContainExactly listOf("eodhd", "tiingo", "yahoo")
             body.idsOf("balanceSheet") shouldContainExactly listOf("yahoo")
-            body.idsOf("profile") shouldContainExactly listOf("yahoo")
+            body.idsOf("profile") shouldContainExactly listOf("aggregated", "yahoo")
+            body.getValue("profile").jsonArray.first() shouldBe
+                option("aggregated", "Aggregated", isDefault = false, automaticRequests = true)
             body.getValue("dividends").jsonArray.first() shouldBe
                 option("eodhd", "EODHD", isDefault = true, automaticRequests = false)
         }
@@ -133,14 +136,14 @@ class CompanySourcesRoutesTest : FunSpec({
         }
     }
 
-    test("a tab without a source of the role is an empty list") {
+    test("a tab without a source of the role is an empty list, without the aggregated option") {
         val config = testConfig()
         routeTest(config = config) { ports ->
             val saved = ports.savedProfile()
 
             val body = client.get("/profiles/${saved.id}/companies/SAP.DE/sources").json()
 
-            body.idsOf("priceRatios") shouldContainExactly listOf("eodhd")
+            body.idsOf("priceRatios") shouldContainExactly listOf("aggregated", "eodhd")
             body.idsOf("balanceSheet").shouldBeEmpty()
             body.idsOf("profile").shouldBeEmpty()
         }
