@@ -1,0 +1,24 @@
+{
+  "meta": {
+    "source": "eodhd",
+    "status": "NOT_SUPPORTED",
+    "fetchedAt": null
+  },
+  "quote": {
+    "price": 241.3,
+    "currency": "EUR",
+    "fetchedAt": "2026-11-13T17:30:00Z",
+    "previousCachedPrice": null,
+    "trend": "UNCHANGED",
+    "source": "yahoo"
+  },
+  "ratios": [
+    { "code": "PE", "name": "P/E", "unit": "RATIO", "value": 41.2, "source": "yahoo" },
+    { "code": "DIVIDEND_YIELD", "name": "Dividend yield", "unit": "PERCENT", "value": 1.1, "source": null },
+    { "code": "PB", "name": "P/B", "unit": "RATIO", "value": 7.9 },
+    { "code": "BETA", "name": "Beta", "unit": "RATIO", "value": 1.2, "source": "future-source", "confidence": 0.9 }
+  ],
+  "indicators": [
+    { "ratioCode": "PE", "name": "P/E", "level": "BAD" }
+  ]
+}

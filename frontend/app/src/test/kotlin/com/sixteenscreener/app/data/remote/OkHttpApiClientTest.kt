@@ -23,6 +23,7 @@ import com.sixteenscreener.app.domain.model.Market
 import com.sixteenscreener.app.domain.model.MarketData
 import com.sixteenscreener.app.domain.model.ProblemDetails
 import com.sixteenscreener.app.domain.model.Profile
+import com.sixteenscreener.app.domain.model.ProfileField
 import com.sixteenscreener.app.domain.model.ProfileId
 import com.sixteenscreener.app.domain.model.Quote
 import com.sixteenscreener.app.domain.model.Ratio
@@ -672,6 +673,47 @@ class OkHttpApiClientTest {
     }
 
     @Test
+    fun `getPriceAndRatios sends the aggregated option as the source`() = runTest {
+        enqueueFixture("price_ratios_aggregated.json")
+
+        client.getPriceAndRatios(profileId, Symbol("SAP.DE"), source = SourceId.AGGREGATED)
+
+        assertEquals(
+            "/profiles/${profileId.value}/companies/SAP.DE/price-ratios?source=aggregated&trigger=AUTO",
+            server.takeRequest().pathAndQuery(),
+        )
+    }
+
+    @Test
+    fun `getPriceAndRatios parses aggregated data with secondary sources of the quote and the ratios`() = runTest {
+        enqueueFixture("price_ratios_aggregated.json")
+
+        val data = client.getPriceAndRatios(profileId, Symbol("SAP.DE"), source = SourceId.AGGREGATED).value()
+
+        assertEquals(SourceDataMeta(SourceId.EODHD, DataStatus.NOT_SUPPORTED, null), data.meta)
+        assertEquals(SourceId("yahoo"), data.quote?.source)
+        assertEquals(
+            listOf(
+                Ratio("PE", "P/E", RatioUnit.RATIO, 41.2, source = SourceId("yahoo")),
+                Ratio("DIVIDEND_YIELD", "Dividend yield", RatioUnit.PERCENT, 1.1, source = null),
+                Ratio("PB", "P/B", RatioUnit.RATIO, 7.9, source = null),
+                Ratio("BETA", "Beta", RatioUnit.RATIO, 1.2, source = SourceId("future-source")),
+            ),
+            data.ratios,
+        )
+        assertEquals(listOf(Indicator("PE", "P/E", IndicatorLevel.BAD)), data.indicators)
+    }
+
+    @Test
+    fun `getPriceAndRatios parses single-source ratios without a secondary source`() = runTest {
+        enqueueFixture("price_ratios.json")
+
+        val data = client.getPriceAndRatios(profileId, Symbol("AAPL")).value()
+
+        assertTrue(data.ratios.all { it.source == null })
+    }
+
+    @Test
     fun `getDividends requests the default source and parses the yield and the dividends ignoring unknown fields`() = runTest {
         enqueueFixture("dividends.json")
 
@@ -889,6 +931,40 @@ class OkHttpApiClientTest {
         assertNull(profile.ipoDate)
         assertNull(profile.employees)
         assertNull(profile.description)
+    }
+
+    @Test
+    fun `getCompanyProfile parses the secondary sources of aggregated fields and drops unknown field names`() = runTest {
+        enqueueFixture("company_profile_aggregated.json")
+
+        val data = client.getCompanyProfile(profileId, Symbol("SAP.DE"), source = SourceId.AGGREGATED).value()
+
+        assertEquals("/profiles/${profileId.value}/companies/SAP.DE/profile?source=aggregated&trigger=AUTO", server.takeRequest().pathAndQuery())
+        assertEquals(SourceDataMeta(SourceId.EODHD, DataStatus.NOT_REQUESTED, null), data.meta)
+        assertEquals("Technology", data.profile?.sector)
+        assertEquals(
+            mapOf(
+                ProfileField.SECTOR to SourceId("yahoo"),
+                ProfileField.SECTOR_GROUP to SourceId("yahoo"),
+                ProfileField.INDUSTRY to SourceId("yahoo"),
+                ProfileField.DESCRIPTION to SourceId.FINNHUB,
+            ),
+            data.fieldSources,
+        )
+    }
+
+    @Test
+    fun `getCompanyProfile without field sources has no secondary fields`() = runTest {
+        enqueueFixture("company_profile.json")
+
+        assertTrue(client.getCompanyProfile(profileId, Symbol("AAPL")).value().fieldSources.isEmpty())
+    }
+
+    @Test
+    fun `getCompanyProfile parses empty field sources`() = runTest {
+        enqueue(body = """{"meta":{"source":"finnhub","status":"FRESH"},"profile":null,"fieldSources":{}}""")
+
+        assertTrue(client.getCompanyProfile(profileId, Symbol("AAPL")).value().fieldSources.isEmpty())
     }
 
     @Test

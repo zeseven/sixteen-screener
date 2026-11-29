@@ -1,0 +1,31 @@
+{
+  "meta": {
+    "source": "eodhd",
+    "status": "NOT_REQUESTED",
+    "fetchedAt": null
+  },
+  "profile": {
+    "symbol": "SAP.DE",
+    "ticker": "SAP",
+    "exchange": "XETRA",
+    "name": "SAP SE",
+    "market": "EU",
+    "type": "Common Stock",
+    "stock": true,
+    "homeExchange": true,
+    "country": "DE",
+    "currency": "EUR",
+    "sector": "Technology",
+    "sectorGroup": "Information Technology",
+    "industry": "Software - Application",
+    "description": "SAP SE provides enterprise application software."
+  },
+  "tags": [],
+  "fieldSources": {
+    "sector": "yahoo",
+    "sectorGroup": "yahoo",
+    "industry": "yahoo",
+    "description": "finnhub",
+    "futureField": "yahoo"
+  }
+}

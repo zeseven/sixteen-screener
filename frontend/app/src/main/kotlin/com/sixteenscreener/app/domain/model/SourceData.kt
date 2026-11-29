@@ -44,6 +44,8 @@ data class Ratio(
     val unit: RatioUnit,
     /** Ratio value, `null` when the source provides none. */
     val value: Double?,
+    /** Secondary source [value] is taken from in aggregated data; `null` for a value of the default source and in single-source data. */
+    val source: SourceId? = null,
 )
 
 /**
@@ -177,6 +179,26 @@ data class CompanyProfile(
     val description: String?,
 )
 
+/** Profile field that aggregated data can take from a secondary source, by its name in the API. */
+enum class ProfileField(val apiName: String) {
+    COUNTRY("country"),
+    CURRENCY("currency"),
+    SECTOR("sector"),
+    SECTOR_GROUP("sectorGroup"),
+    INDUSTRY("industry"),
+    IPO_DATE("ipoDate"),
+    MARKET_CAPITALIZATION("marketCapitalization"),
+    SHARES_OUTSTANDING("sharesOutstanding"),
+    EMPLOYEES("employees"),
+    WEBSITE("website"),
+    DESCRIPTION("description"),
+    ;
+
+    companion object {
+        fun ofApiName(apiName: String): ProfileField? = entries.firstOrNull { it.apiName == apiName }
+    }
+}
+
 /**
  * Data of the "Company profile" tab.
  */
@@ -187,4 +209,6 @@ data class CompanyProfileData(
     val profile: CompanyProfile?,
     /** Profile tags of the company, returned whatever the status of [meta]; empty for a company outside the watchlist. */
     val tags: List<Tag> = emptyList(),
+    /** Fields of aggregated data taken from a secondary source, with that source; empty in single-source data. */
+    val fieldSources: Map<ProfileField, SourceId> = emptyMap(),
 )

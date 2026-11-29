@@ -10,6 +10,7 @@ import com.sixteenscreener.app.domain.model.Dividend
 import com.sixteenscreener.app.domain.model.Dividends
 import com.sixteenscreener.app.domain.model.FiscalPeriod
 import com.sixteenscreener.app.domain.model.PriceAndRatios
+import com.sixteenscreener.app.domain.model.ProfileField
 import com.sixteenscreener.app.domain.model.Ratio
 import com.sixteenscreener.app.domain.model.SourceDataMeta
 import com.sixteenscreener.app.domain.model.SourceId
@@ -31,6 +32,7 @@ data class RatioDto(
     val name: String,
     val unit: String? = null,
     val value: Double? = null,
+    val source: String? = null,
 )
 
 @Serializable
@@ -109,6 +111,7 @@ data class CompanyProfileResponseDto(
     val meta: SourceDataMetaDto,
     val profile: CompanyProfileDto? = null,
     val tags: List<TagDto> = emptyList(),
+    val fieldSources: Map<String, String> = emptyMap(),
 )
 
 fun SourceDataMetaDto.toDomain() = SourceDataMeta(
@@ -120,7 +123,9 @@ fun SourceDataMetaDto.toDomain() = SourceDataMeta(
 fun PriceAndRatiosResponseDto.toDomain() = PriceAndRatios(
     meta = meta.toDomain(),
     quote = quote?.toDomain(),
-    ratios = ratios.map { Ratio(code = it.code, name = it.name, unit = it.unit.toRatioUnit(), value = it.value) },
+    ratios = ratios.map {
+        Ratio(code = it.code, name = it.name, unit = it.unit.toRatioUnit(), value = it.value, source = it.source?.let(::SourceId))
+    },
     indicators = indicators.map { it.toDomain() },
 )
 
@@ -178,4 +183,7 @@ fun CompanyProfileResponseDto.toDomain() = CompanyProfileData(
     meta = meta.toDomain(),
     profile = profile?.toDomain(),
     tags = tags.map { it.toDomain() },
+    fieldSources = fieldSources.entries
+        .mapNotNull { (field, source) -> ProfileField.ofApiName(field)?.let { it to SourceId(source) } }
+        .toMap(),
 )

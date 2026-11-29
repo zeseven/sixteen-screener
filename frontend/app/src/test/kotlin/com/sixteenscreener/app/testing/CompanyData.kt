@@ -12,6 +12,7 @@ import com.sixteenscreener.app.domain.model.FiscalPeriod
 import com.sixteenscreener.app.domain.model.Indicator
 import com.sixteenscreener.app.domain.model.Market
 import com.sixteenscreener.app.domain.model.PriceAndRatios
+import com.sixteenscreener.app.domain.model.ProfileField
 import com.sixteenscreener.app.domain.model.Quote
 import com.sixteenscreener.app.domain.model.Ratio
 import com.sixteenscreener.app.domain.model.RatioUnit
@@ -109,5 +110,11 @@ object CompanyData {
         profile: CompanyProfile? = companyProfile(),
         status: DataStatus = DataStatus.CACHED,
         tags: List<Tag> = emptyList(),
-    ) = CompanyProfileData(meta = meta(status = status, fetchedAt = FETCHED_AT.takeIf { profile != null }), profile = profile, tags = tags)
+        fieldSources: Map<ProfileField, SourceId> = emptyMap(),
+    ) = CompanyProfileData(
+        meta = meta(status = status, fetchedAt = FETCHED_AT.takeIf { profile != null }),
+        profile = profile,
+        tags = tags,
+        fieldSources = fieldSources,
+    )
 }

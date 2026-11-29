@@ -20,5 +20,8 @@ value class SourceId(val value: String) {
         val FINNHUB = SourceId("finnhub")
         val SEC_EDGAR = SourceId("sec-edgar")
         val EODHD = SourceId("eodhd")
+
+        /** Not a source: the aggregated data option of the price and ratio and the company profile tabs (ADR-091). */
+        val AGGREGATED = SourceId("aggregated")
     }
 }
