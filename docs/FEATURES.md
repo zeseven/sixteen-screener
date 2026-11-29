@@ -4,7 +4,7 @@ Features are grouped by milestone. Each milestone produces a working, deployable
 (backend + Android app). A feature is checked once it is implemented and covered by tests.
 
 - **Alpha** - end-to-end working app with a minimal set of sources: watchlist, search, detailed screen, profiles.
-- **Beta** - source roles (search, US, international) with EODHD for international stocks, manual-only sources, Yahoo Finance as a manual-only last-option source through a proxy service, indicators, dividends, tags.
+- **Beta** - source roles (search, US, international) with EODHD for international stocks, manual-only sources, Yahoo Finance as a manual-only last-option source through a proxy service, indicators, dividends, tags, price history.
 - **RC** - all sources, switching of default sources, source comparison, settings completeness, robustness, polishing and release readiness.
 
 ---
@@ -158,6 +158,14 @@ Implemented together with the source dropdown of the detailed screen (see Detail
 - [x] Dividends tab (EODHD for international stocks; no dividends for US stocks until a US dividends source is added)
 - [x] Source dropdown on each tab, with the options from the company sources endpoint; the first option selected when the screen opens; selecting a source loads the tab from it (`AUTO`); the refresh button refreshes every tab from its selected source (`MANUAL`); one source displayed at a time (implemented together with the Yahoo Finance source)
 - [x] Hint to refresh when a source with automatic requests off has no cached data (`NOT_REQUESTED`)
+
+### Price history screen
+- [ ] Backend: `GET /profiles/{profileId}/companies/{symbol}/price-history` returning the cached per-day quote history of the profile's default source of the company's role for the last 30 days (the quote TTL), newest first, with the start and end dates of the period; read from the quote history only, no source calls, no new Firestore index
+- [ ] Detailed screen: tapping the price (in the header company row or on the price and ratio tab) opens the price history screen; a missing price ('-') is not tappable; the history always comes from the default source, whatever source the tab shows
+- [ ] Price history screen: line graph over the whole 30-day period (dates on the horizontal axis, prices from 0 to the highest price on the vertical axis), drawn with Compose Canvas without a chart library
+- [ ] Price history screen: list of the cached prices (market date, then price), newest on top
+- [ ] Price history screen: tapping the graph selects the point of the nearest date, tapping a list row selects its entry; the selected entry is highlighted in both the graph and the list, and the list scrolls to the selected row; nothing is selected when the screen opens
+- [ ] Price history screen: empty state when nothing is cached, a single point for one cached day, an error message with retry when the request fails
 
 ### Watchlist screen
 - [ ] Optional: map source sector names to a fixed list of predefined sectors

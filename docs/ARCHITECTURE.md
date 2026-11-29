@@ -88,7 +88,7 @@ Profile names are unique, compared after trimming surrounding whitespace and cas
 ## Caching
 Company data is being cahced (saved in Firestore) per company ticker (and date). That cached data is shared between users.
 Cached company data expires via Firestore TTL after 30 days; company profiles expire after 90 days. The expiry time is written into each document (`expireAt`), so the TTL period is a code setting.
-Quotes are additionally kept as a per-day history: one record per company, source and market day, holding the latest price of that day. Market days are determined in the exchange's time zone. The history follows the same 30-day TTL. The 'previous cached price' is the latest price of the most recent earlier market day.
+Quotes are additionally kept as a per-day history: one record per company, source and market day, holding the latest price of that day. Market days are determined in the exchange's time zone. The history follows the same 30-day TTL. The 'previous cached price' is the latest price of the most recent earlier market day. The history is also read by the price history screen (see Price history).
 Company profile data is fetched once and kept until it expires (90 days), then fetched again. It is requested only when a company is added to the watchlist and by the detailed screen; neither the watchlist nor the search requests it.
 Same for source-related counters (requests sent to the source this hour/day/month); counters expire after their interval.
 Requests are counted before they are sent: a batch of calls (e.g. a watchlist refresh) reserves its budget in one Firestore transaction and makes only the granted number of calls. When a source answers 429, the backend sets its current counters to their limits, so no instance calls the source again until the window resets.
@@ -178,6 +178,17 @@ Where it is used:
 - Watchlist sector: a profile fetched from a secondary source fills a missing sector (see Caching); cached secondary sectors are not used otherwise.
 
 The app shows fields of the primary source as on single-source tabs. A field with a secondary source shows its name and value in a pale color distinct from the pale lavender of non-stock names; a value colored by its indicator level keeps the indicator color, only its name is pale. Tapping the name or value of such a field shows a tooltip with the source name, taken from the tab's dropdown options (the source id when it is not among them). When the primary status needs a hint (`NOT_REQUESTED`) or an orange mark, it is shown as on a single-source tab.
+
+### Price history
+The price history screen shows the per-day quote history (see Caching) of one company (ADR-093).
+- Endpoint: `GET /profiles/{profileId}/companies/{symbol}/price-history`, without `source` and `trigger`. The source is the profile's default source of the company's role; no source is called, and nothing but the quote history is read.
+- Period: from 30 days before today to today, in the exchange's time zone (the quote TTL, a code setting). Records the TTL has not removed yet but which are older than the period are not returned. The response holds the period (`from`, `to`), the source, and the entries (market date, price, currency), newest first.
+- Firestore: the history records of a company and source are read with equality filters on `source` and `symbol` (served by single-field indexes, no composite index) and sorted in memory; there are at most 31 of them.
+- App: tapping the price in the header company row or on the price and ratio tab opens the screen (a route on the back stack) when a price is shown. The screen requests the history once when it opens; the history is not stored on the device.
+- Graph: a line graph drawn with Compose Canvas (no chart library). The horizontal axis spans the whole period, each entry placed at its market date, so missing days (weekends, days without a request) show as straight segments; the vertical axis goes from 0 to the highest returned price. One entry is drawn as a single point.
+- List: one row per entry (market date, then price formatted as on the price and ratio tab), newest on top.
+- Selection: tapping the graph selects the entry with the nearest market date; tapping a row selects its entry. The selected entry is drawn as a marked point in the graph and a highlighted row in the list, which scrolls to it. Nothing is selected when the screen opens; the selection is kept only while the screen is open.
+- States: an empty history shows the axes and a 'no cached prices' text instead of the list; a failed request shows an error with a retry button.
 
 ## Company logos
 Being downloaded, logos are stored in a GCS bucket.

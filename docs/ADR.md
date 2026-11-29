@@ -999,3 +999,18 @@ The static exchange table (ADR-062) gets an ISO 3166-1 alpha-2 country and a mai
 - The home exchange mark of every profile response is decided from the first known country among the requested source, the default source and the cached profiles of the secondary sources in the aggregation order.
 
 **Consequences:** Sectors stored from a secondary source survive default source profiles without a sector. Each profile request reads the cached profiles of the secondary sources (in the same Firestore read) to find a country. The name and security type of the header still come from the default source only.
+
+## ADR-093: Price history screen from the cached quote history
+
+**Date:** 2026-11-29
+**Status:** Accepted
+
+**Context:** The per-day quote history (ADR-033) was used only for the previous cached price. The user wants to see how the price of a company changed, without spending source requests.
+
+**Decision:**
+- Tapping the price on the detailed screen (header company row or price and ratio tab) opens a price history screen.
+- The screen shows the cached per-day quote history of the profile's default source of the company's role, whatever source the tab shows, over the period of the quote TTL (30 days). No source is called; a new endpoint (`GET /profiles/{profileId}/companies/{symbol}/price-history`) reads the history records with equality filters and sorts them in memory, so no Firestore index is added.
+- The screen has a line graph over the whole period (prices from 0 to the highest price) and a list of the entries, newest first; a selection in one is highlighted in the other.
+- The graph is drawn with Compose Canvas instead of a chart library, to avoid a dependency for one simple graph.
+
+**Consequences:** The history only has days on which the default source was called, so it has gaps for days nobody opened the company, and it is empty for companies whose default source has no quotes. A secondary source's prices (e.g. Yahoo Finance shown on the aggregated tab) never appear in the history. Extending the period means raising the quote TTL, which keeps all cached quotes longer.
